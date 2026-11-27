@@ -7,16 +7,28 @@ const withSerwist = withSerwistInit({
   disable: process.env.NODE_ENV === 'development',
 });
 
+const ortWasmPath = path.resolve(
+  process.cwd(),
+  'node_modules/onnxruntime-web/dist/ort.wasm.min.js'
+);
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
-  webpack: (config) => {
+  webpack: (config, { isServer }) => {
     config.resolve.alias = {
       ...config.resolve.alias,
-      'onnxruntime-web': path.resolve(
-        process.cwd(),
-        'node_modules/onnxruntime-web/dist/ort.wasm.min.js'
-      ),
+      'onnxruntime-web$': ortWasmPath,
+      'onnxruntime-web/webgpu$': ortWasmPath,
+      'onnxruntime-web/wasm$': ortWasmPath,
+      '@huggingface/transformers$': isServer
+        ? false
+        : path.resolve(
+            process.cwd(),
+            'node_modules/@huggingface/transformers/dist/transformers.web.min.js'
+          ),
+      sharp$: false,
+      'onnxruntime-node$': false,
     };
     return config;
   },

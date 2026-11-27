@@ -13,9 +13,11 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@huggingface/transformers": "^4.3.2",
     "@mediapipe/tasks-vision": "^1.2.3",
     "@serwist/next": "^9.6.0",
     "@supabase/supabase-js": "^2.119.2",
+    "@types/three": "^0.187.0",
     "clsx": "^2.1.1",
     "dexie": "^4.0.10",
     "lucide-react": "^0.460.0",
@@ -27,6 +29,7 @@
     "recharts": "^3.11.2",
     "serwist": "^9.6.0",
     "tailwind-merge": "^2.5.4",
+    "three": "^0.187.0",
     "zustand": "^4.5.5"
   },
   "devDependencies": {

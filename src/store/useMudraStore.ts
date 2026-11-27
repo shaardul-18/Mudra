@@ -70,7 +70,7 @@ export const useMudraStore = create<MudraState>((set, get) => ({
   conversationState: 'idle',
   messages: [],
   inputLang: 'en-IN',
-  ttsLang: 'hi-IN',
+  ttsLang: 'en-IN',
   uiLang: 'en-IN',
   contextPack: 'healthcare',
   handsFree: false,

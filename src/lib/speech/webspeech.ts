@@ -44,7 +44,7 @@ interface BrowserSpeechRecognition extends EventTarget {
 
 type SpeechRecognitionCtor = new () => BrowserSpeechRecognition;
 
-function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
+export function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
   if (typeof window === 'undefined') return null;
   const win = window as unknown as {
     SpeechRecognition?: SpeechRecognitionCtor;
@@ -56,7 +56,7 @@ function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
 export class WebSpeechProvider implements SpeechProvider {
   readonly id = 'webspeech' as const;
   readonly label = 'Web Speech';
-  confidence = 0.85;
+  confidence = 0.88;
 
   onPartial: ((event: SpeechResultEvent) => void) | null = null;
   onFinal: ((event: SpeechResultEvent) => void) | null = null;
@@ -64,7 +64,9 @@ export class WebSpeechProvider implements SpeechProvider {
 
   private recognition: BrowserSpeechRecognition | null = null;
   private emittedFinal = false;
-  private lastTranscript = '';
+  private finalSegments: string[] = [];
+  private latestInterim = '';
+  private stopping = false;
 
   async isAvailable(): Promise<boolean> {
     return getSpeechRecognitionCtor() !== null;
@@ -77,22 +79,25 @@ export class WebSpeechProvider implements SpeechProvider {
       throw new Error('Web Speech unavailable');
     }
 
-    this.stop();
+    this.abort();
     this.emittedFinal = false;
-    this.lastTranscript = '';
+    this.finalSegments = [];
+    this.latestInterim = '';
+    this.stopping = false;
 
     const rec = new Ctor();
     rec.lang = lang;
-    rec.continuous = false;
+    // Continuous keeps laptop mic open across natural pauses until Stop or VAD end
+    rec.continuous = true;
     rec.interimResults = true;
     rec.maxAlternatives = 1;
 
     rec.onresult = (event) => {
+      const finals: string[] = [];
       let interim = '';
-      let finalText = '';
-      let conf = 0.85;
+      let conf = 0.88;
 
-      for (let i = event.resultIndex; i < event.results.length; i++) {
+      for (let i = 0; i < event.results.length; i++) {
         const result = event.results[i];
         if (!result || !result[0]) continue;
         const alt = result[0];
@@ -100,31 +105,22 @@ export class WebSpeechProvider implements SpeechProvider {
           conf = alt.confidence;
         }
         if (result.isFinal) {
-          finalText += alt.transcript;
+          finals.push(alt.transcript.trim());
         } else {
           interim += alt.transcript;
         }
       }
 
+      this.finalSegments = finals.filter(Boolean);
+      this.latestInterim = interim.trim();
       this.confidence = conf;
 
-      if (interim.trim()) {
-        this.lastTranscript = interim.trim();
+      const combined = [...this.finalSegments, this.latestInterim].filter(Boolean).join(' ').trim();
+      if (combined) {
         this.onPartial?.({
-          text: this.lastTranscript,
+          text: combined,
           confidence: conf,
           isFinal: false,
-          provider: 'webspeech',
-        });
-      }
-
-      if (finalText.trim()) {
-        this.emittedFinal = true;
-        this.lastTranscript = finalText.trim();
-        this.onFinal?.({
-          text: this.lastTranscript,
-          confidence: conf,
-          isFinal: true,
           provider: 'webspeech',
         });
       }
@@ -133,28 +129,37 @@ export class WebSpeechProvider implements SpeechProvider {
     rec.onerror = (event) => {
       const codeMap: Record<string, SpeechErrorEvent['code']> = {
         'not-allowed': 'permission-denied',
-        'service-not-allowed': 'permission-denied',
+        'service-not-allowed': 'unavailable',
         'network': 'network',
         'no-speech': 'no-speech',
         'aborted': 'aborted',
       };
+      const code = codeMap[event.error] ?? 'unknown';
+      // In continuous mode, ignore transient no-speech if user hasn't stopped yet
+      if (code === 'no-speech' && !this.stopping) {
+        return;
+      }
       this.onError?.({
-        code: codeMap[event.error] ?? 'unknown',
+        code,
         message: event.message || event.error || 'Speech recognition error',
       });
     };
 
     rec.onend = () => {
-      if (!this.emittedFinal && this.lastTranscript.trim()) {
+      this.recognition = null;
+      if (this.emittedFinal) return;
+      const combined = [...this.finalSegments, this.latestInterim].filter(Boolean).join(' ').trim();
+      if (combined) {
         this.emittedFinal = true;
         this.onFinal?.({
-          text: this.lastTranscript.trim(),
-          confidence: Math.min(this.confidence, 0.72),
+          text: combined,
+          confidence: this.finalSegments.length > 0 ? this.confidence : Math.min(this.confidence, 0.78),
           isFinal: true,
           provider: 'webspeech',
         });
+      } else if (this.stopping) {
+        this.onError?.({ code: 'no-speech', message: 'No speech detected' });
       }
-      this.recognition = null;
     };
 
     this.recognition = rec;
@@ -162,10 +167,21 @@ export class WebSpeechProvider implements SpeechProvider {
   }
 
   stop(): void {
+    this.stopping = true;
     try {
       this.recognition?.stop();
     } catch {
-      // Ignore already-stopped recognition errors
+      // Ignore already-stopped errors
     }
+  }
+
+  abort(): void {
+    this.stopping = true;
+    try {
+      this.recognition?.abort();
+    } catch {
+      // Ignore
+    }
+    this.recognition = null;
   }
 }

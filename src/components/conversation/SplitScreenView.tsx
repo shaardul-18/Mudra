@@ -5,7 +5,6 @@ import { Camera, FlipVertical2, Mic, MicOff, Volume2, X } from 'lucide-react';
 import { SignAvatar } from '@/components/avatar/SignAvatar';
 import { useMudraStore } from '@/store/useMudraStore';
 import { getDictionary } from '@/lib/i18n';
-import { CONTEXT_PACKS } from '@/lib/packs/contextPacks';
 import type { TranscriptMessage } from '@/types';
 
 export function SplitScreenView({
@@ -13,33 +12,28 @@ export function SplitScreenView({
   onClose,
   onStartMic,
   onOpenCamera,
-  onQuickPhrase,
   latestMessage,
 }: {
   open: boolean;
   onClose: () => void;
   onStartMic: () => void;
   onOpenCamera: () => void;
-  onQuickPhrase: (text: string, speaker: 'hearing' | 'deaf') => void;
   latestMessage?: TranscriptMessage;
 }) {
   const [flipTop180, setFlipTop180] = useState(true);
   const uiLang = useMudraStore((s) => s.uiLang);
-  const ttsLang = useMudraStore((s) => s.ttsLang);
-  const contextPack = useMudraStore((s) => s.contextPack);
   const conversationState = useMudraStore((s) => s.conversationState);
   const activeGlossSequence = useMudraStore((s) => s.activeGlossSequence);
 
   const dict = getDictionary(uiLang);
-  const pack = CONTEXT_PACKS[contextPack];
 
   if (!open) return null;
 
   return (
     <div className="fixed inset-0 z-40 bg-slate-100 dark:bg-slate-950 flex flex-col h-dvh">
-      {/* Top Half: Deaf Signer Side (180° flippable for across-the-desk face-to-face) */}
+      {/* Top Half: Deaf Signer Side (180° flippable for face-to-face) */}
       <section
-        className={`flex-1 flex flex-col justify-between p-2.5 border-b-2 border-indigo-600 bg-white dark:bg-slate-900 overflow-y-auto transition-transform ${
+        className={`flex-1 flex flex-col justify-between p-3 border-b-2 border-indigo-600 bg-white dark:bg-slate-900 overflow-y-auto transition-transform ${
           flipTop180 ? 'rotate-180' : ''
         }`}
         aria-label="Deaf signer half"
@@ -48,7 +42,7 @@ export function SplitScreenView({
           <span className="text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
             Deaf Signer (ISL)
           </span>
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => setFlipTop180((f) => !f)}
@@ -74,36 +68,19 @@ export function SplitScreenView({
           captionText={latestMessage?.normalizedText}
         />
 
-        <div className="flex items-center gap-2 pt-1.5">
-          <button
-            type="button"
-            onClick={onOpenCamera}
-            className="min-h-[48px] px-4 rounded-xl bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 shrink-0"
-          >
-            <Camera className="w-4 h-4" />
-            {dict.signButton}
-          </button>
-          <div className="flex items-center gap-1.5 overflow-x-auto">
-            {pack.suggestedReplies.map((r) => {
-              const txt = r.textByLang[ttsLang] ?? r.textByLang['en-IN'];
-              return (
-                <button
-                  key={r.id}
-                  type="button"
-                  onClick={() => onQuickPhrase(txt, 'deaf')}
-                  className="min-h-[48px] px-3 rounded-xl border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/50 text-xs font-semibold whitespace-nowrap"
-                >
-                  {txt}
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        <button
+          type="button"
+          onClick={onOpenCamera}
+          className="w-full min-h-[52px] rounded-2xl bg-emerald-700 text-white text-sm font-bold flex items-center justify-center gap-2"
+        >
+          <Camera className="w-5 h-5" />
+          {dict.signButton}
+        </button>
       </section>
 
       {/* Bottom Half: Hearing Person Side */}
       <section
-        className="flex-1 flex flex-col justify-between p-2.5 bg-slate-50 dark:bg-slate-950 overflow-y-auto"
+        className="flex-1 flex flex-col justify-between p-3 bg-slate-50 dark:bg-slate-950 overflow-y-auto"
         aria-label="Hearing speaker half"
       >
         <div className="flex items-center justify-between gap-2">
@@ -121,55 +98,37 @@ export function SplitScreenView({
           )}
         </div>
 
-        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3 text-center space-y-1 my-1">
-          <p className="text-[11px] uppercase tracking-wider text-slate-500">
-            Latest message ({latestMessage?.speaker === 'deaf' ? 'From Deaf Signer' : 'From Hearing'})
+        <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 text-center space-y-1 my-2">
+          <p className="text-xs uppercase tracking-wider text-slate-400">
+            {latestMessage?.speaker === 'deaf' ? 'From Deaf Signer' : 'Latest Message'}
           </p>
-          <p className="text-lg font-bold text-slate-900 dark:text-white">
-            {latestMessage?.normalizedText ?? 'Ready for conversation'}
+          <p className="text-xl font-bold text-slate-900 dark:text-white">
+            {latestMessage?.normalizedText ?? 'Ready to listen'}
           </p>
         </div>
 
-        <div className="space-y-2">
-          <div className="flex items-center gap-1.5 overflow-x-auto">
-            {pack.phrases.map((p) => {
-              const txt = p.textByLang['en-IN'];
-              return (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => onQuickPhrase(txt, 'hearing')}
-                  className="min-h-[48px] px-3 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-white dark:bg-slate-900 text-xs font-semibold whitespace-nowrap"
-                >
-                  {txt}
-                </button>
-              );
-            })}
-          </div>
-
-          <button
-            type="button"
-            onClick={onStartMic}
-            className={`w-full min-h-[56px] rounded-2xl font-bold text-sm flex items-center justify-center gap-2 ${
-              conversationState === 'listening'
-                ? 'bg-rose-600 text-white'
-                : 'bg-indigo-700 text-white'
-            }`}
-          >
-            {conversationState === 'listening' ? (
-              <>
-                <MicOff className="w-5 h-5" />
-                {dict.listeningButton}
-              </>
-            ) : (
-              <>
-                <Mic className="w-5 h-5" />
-                <Volume2 className="w-4 h-4 opacity-80" />
-                {dict.speakButton}
-              </>
-            )}
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={onStartMic}
+          className={`w-full min-h-[56px] rounded-2xl font-bold text-sm flex items-center justify-center gap-2 ${
+            conversationState === 'listening'
+              ? 'bg-rose-600 text-white'
+              : 'bg-indigo-700 text-white'
+          }`}
+        >
+          {conversationState === 'listening' ? (
+            <>
+              <MicOff className="w-5 h-5" />
+              {dict.listeningButton}
+            </>
+          ) : (
+            <>
+              <Mic className="w-5 h-5" />
+              <Volume2 className="w-4 h-4 opacity-80" />
+              {dict.speakButton}
+            </>
+          )}
+        </button>
       </section>
     </div>
   );
