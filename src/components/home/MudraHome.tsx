@@ -2,15 +2,20 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   Camera,
+  Columns2,
   Mic,
   MicOff,
   Send,
   Settings,
+  ShieldAlert,
   Sparkles,
   VolumeX,
   Radio,
+  WifiOff,
 } from 'lucide-react';
 import { useMudraStore } from '@/store/useMudraStore';
 import { getDictionary } from '@/lib/i18n';
@@ -20,6 +25,10 @@ import { SignAvatar } from '@/components/avatar/SignAvatar';
 import { TranscriptList } from '@/components/conversation/TranscriptList';
 import { LowConfidenceEditor } from '@/components/conversation/LowConfidenceEditor';
 import { SettingsSheet } from '@/components/sheets/SettingsSheet';
+import { ReportSheet } from '@/components/sheets/ReportSheet';
+import { SplitScreenView } from '@/components/conversation/SplitScreenView';
+import { CONTEXT_PACK_LIST, CONTEXT_PACKS } from '@/lib/packs/contextPacks';
+import type { ContextPackId, LanguageCode, ProviderId, TranscriptMessage } from '@/types';
 
 const SignCameraPanel = dynamic(
   () => import('@/components/camera/SignCameraPanel').then((m) => m.SignCameraPanel),
@@ -34,22 +43,16 @@ import { getWordCorrectionMap } from '@/lib/db/dexie';
 import { hasVoiceForLanguage, speakText } from '@/lib/tts/speaker';
 import { triggerHaptic } from '@/lib/utils/haptics';
 import { acquireWakeLock, releaseWakeLock } from '@/lib/utils/wakelock';
-import type { LanguageCode, ProviderId } from '@/types';
-
-const QUICK_TEST_PHRASES = [
-  'Where is your pain?',
-  'आपका दर्द कहाँ है?',
-  'Do you have pain?',
-  'I will come tomorrow',
-];
 
 export function MudraHome() {
+  const router = useRouter();
   const {
     conversationState,
     messages,
     inputLang,
     ttsLang,
     uiLang,
+    contextPack,
     handsFree,
     activeProviderLabel,
     demoMode,
@@ -63,6 +66,7 @@ export function MudraHome() {
     accessibility,
     setConversationState,
     setLanguages,
+    setContextPack,
     setHandsFree,
     setActiveProvider,
     setAvatarSpeed,
@@ -76,11 +80,26 @@ export function MudraHome() {
   } = useMudraStore();
 
   const dict = useMemo(() => getDictionary(uiLang), [uiLang]);
+  const activePack = CONTEXT_PACKS[contextPack];
 
   const [typedText, setTypedText] = useState('');
   const [interimText, setInterimText] = useState('');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
+  const [splitOpen, setSplitOpen] = useState(false);
+  const [reportingMessage, setReportingMessage] = useState<TranscriptMessage | null>(null);
+  const [isOffline, setIsOffline] = useState(false);
+
+  useEffect(() => {
+    const syncOnline = () => setIsOffline(!navigator.onLine);
+    syncOnline();
+    window.addEventListener('online', syncOnline);
+    window.addEventListener('offline', syncOnline);
+    return () => {
+      window.removeEventListener('online', syncOnline);
+      window.removeEventListener('offline', syncOnline);
+    };
+  }, []);
 
   const vadRef = useRef<VoiceActivityMonitor | null>(null);
   const isListeningRef = useRef(false);
@@ -184,7 +203,8 @@ export function MudraHome() {
           return;
         }
         if (cmd.type === 'emergency') {
-          notifyBothSides('Emergency mode triggered', 'Emergency', 'rose');
+          notifyBothSides('Opening emergency screen', 'Emergency', 'rose');
+          router.push('/emergency');
           return;
         }
       }
@@ -236,6 +256,7 @@ export function MudraHome() {
       inputLang,
       notifyBothSides,
       playGlossSequence,
+      router,
       setAvatarSpeed,
       setConversationState,
       setLanguages,
@@ -366,14 +387,24 @@ export function MudraHome() {
 
           <div className="flex items-center gap-1.5 shrink-0">
             <StateBadge state={conversationState} />
-            <span className="hidden sm:inline-flex items-center px-2 py-1 rounded-full text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700">
-              {activeProviderLabel}
-            </span>
+            {isOffline && (
+              <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-bold bg-slate-800 text-amber-300">
+                <WifiOff className="w-3 h-3" />
+                Offline
+              </span>
+            )}
             {demoMode && (
               <span className="inline-flex items-center px-2 py-1 rounded-full text-[11px] font-bold bg-amber-400 text-slate-950">
                 {dict.demoMode}
               </span>
             )}
+            <Link
+              href="/emergency"
+              aria-label={dict.emergency}
+              className="min-h-[48px] min-w-[48px] rounded-xl flex items-center justify-center text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50"
+            >
+              <ShieldAlert className="w-5 h-5" />
+            </Link>
             <button
               type="button"
               onClick={() => setSettingsOpen(true)}
@@ -409,29 +440,48 @@ export function MudraHome() {
           </div>
         )}
 
-        {/* Active speech provider & language quick chip row (mobile visible) */}
+        {/* Active speech provider, context pack, split-screen & hands-free controls */}
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 flex-wrap">
             <span className="px-2.5 py-1 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-medium">
               Mic: <strong>{activeProviderLabel}</strong> ({inputLang})
             </span>
-            <span className="px-2.5 py-1 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-medium">
-              TTS: <strong>{ttsLang}</strong>
-            </span>
+            <select
+              aria-label={dict.contextPack}
+              value={contextPack}
+              onChange={(e) => setContextPack(e.target.value as ContextPackId)}
+              className="min-h-[48px] px-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold"
+            >
+              {CONTEXT_PACK_LIST.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.titleKey}
+                </option>
+              ))}
+            </select>
           </div>
-          <button
-            type="button"
-            onClick={() => setHandsFree(!handsFree)}
-            aria-pressed={handsFree}
-            className={`min-h-[48px] px-3 rounded-xl border text-xs font-semibold flex items-center gap-1.5 ${
-              handsFree
-                ? 'bg-indigo-700 text-white border-indigo-700'
-                : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
-            }`}
-          >
-            <Radio className="w-3.5 h-3.5" />
-            {handsFree ? dict.handsFree : dict.pushToTalk}
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setSplitOpen(true)}
+              className="min-h-[48px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold flex items-center gap-1.5"
+            >
+              <Columns2 className="w-4 h-4 text-indigo-600" />
+              {dict.splitScreen}
+            </button>
+            <button
+              type="button"
+              onClick={() => setHandsFree(!handsFree)}
+              aria-pressed={handsFree}
+              className={`min-h-[48px] px-3 rounded-xl border text-xs font-semibold flex items-center gap-1.5 ${
+                handsFree
+                  ? 'bg-indigo-700 text-white border-indigo-700'
+                  : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+              }`}
+            >
+              <Radio className="w-3.5 h-3.5" />
+              {handsFree ? dict.handsFree : dict.pushToTalk}
+            </button>
+          </div>
         </div>
 
         {/* Missing TTS voice warning */}
@@ -480,19 +530,22 @@ export function MudraHome() {
           captionText={latestMessage?.normalizedText}
         />
 
-        {/* Quick 1-tap demo phrases */}
+        {/* Context Pack Quick Phrases */}
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
           <Sparkles className="w-4 h-4 text-indigo-600 shrink-0" />
-          {QUICK_TEST_PHRASES.map((phrase) => (
-            <button
-              key={phrase}
-              type="button"
-              onClick={() => handleTypedSubmit(phrase)}
-              className="min-h-[48px] px-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold whitespace-nowrap hover:border-indigo-500"
-            >
-              {phrase}
-            </button>
-          ))}
+          {activePack.phrases.map((phraseObj) => {
+            const label = phraseObj.textByLang[inputLang] ?? phraseObj.textByLang['en-IN'];
+            return (
+              <button
+                key={phraseObj.id}
+                type="button"
+                onClick={() => handleTypedSubmit(label)}
+                className="min-h-[48px] px-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold whitespace-nowrap hover:border-indigo-500"
+              >
+                {label}
+              </button>
+            );
+          })}
         </div>
 
         {/* Live Transcript */}
@@ -509,6 +562,7 @@ export function MudraHome() {
           onDidntUnderstand={() => {
             notifyBothSides(dict.pleaseRepeat, dict.pleaseRepeat, 'amber');
           }}
+          onReportMessage={(msg) => setReportingMessage(msg)}
         />
       </main>
 
@@ -576,6 +630,39 @@ export function MudraHome() {
       </footer>
 
       <SettingsSheet open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <ReportSheet
+        message={reportingMessage}
+        onClose={() => setReportingMessage(null)}
+        onSubmitted={() =>
+          notifyBothSides('Correction saved locally', 'Correction saved', 'indigo')
+        }
+      />
+      <SplitScreenView
+        open={splitOpen}
+        onClose={() => setSplitOpen(false)}
+        onStartMic={() => void startVoiceCapture()}
+        onOpenCamera={() => setCameraOpen(true)}
+        latestMessage={latestMessage}
+        onQuickPhrase={(text, speaker) => {
+          if (speaker === 'hearing') {
+            handleTypedSubmit(text);
+          } else {
+            addMessage({
+              speaker: 'deaf',
+              rawText: text,
+              normalizedText: text,
+              glossTokens: [],
+              language: ttsLang,
+              confidence: 1,
+              provider: 'phrase',
+              needsConfirmation: false,
+              wasCorrected: false,
+            });
+            setConversationState('speaking');
+            speakText(text, ttsLang, { onEnd: () => setConversationState('idle') });
+          }
+        }}
+      />
       <SignCameraPanel
         open={cameraOpen}
         onClose={() => setCameraOpen(false)}

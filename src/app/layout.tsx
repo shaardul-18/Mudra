@@ -5,6 +5,16 @@ export const metadata: Metadata = {
   title: 'Mudra — Giving hands a voice',
   description:
     'Mobile-first, voice-first real-time two-way bridge between deaf Indian Sign Language (ISL) users and hearing people.',
+  manifest: '/manifest.webmanifest',
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'black-translucent',
+    title: 'Mudra',
+  },
+  icons: {
+    icon: '/icons/icon-192.png',
+    apple: '/icons/icon-192.png',
+  },
 };
 
 export const viewport: Viewport = {
