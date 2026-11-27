@@ -7,8 +7,11 @@ import { useRouter } from 'next/navigation';
 import {
   Camera,
   Columns2,
+  Hand,
+  History,
   Mic,
   MicOff,
+  PhoneCall,
   Send,
   Settings,
   ShieldAlert,
@@ -27,6 +30,7 @@ import { LowConfidenceEditor } from '@/components/conversation/LowConfidenceEdit
 import { SettingsSheet } from '@/components/sheets/SettingsSheet';
 import { ReportSheet } from '@/components/sheets/ReportSheet';
 import { SplitScreenView } from '@/components/conversation/SplitScreenView';
+import { CallModeSheet } from '@/components/call/CallModeSheet';
 import { CONTEXT_PACK_LIST, CONTEXT_PACKS } from '@/lib/packs/contextPacks';
 import type { ContextPackId, LanguageCode, ProviderId, TranscriptMessage } from '@/types';
 
@@ -87,6 +91,7 @@ export function MudraHome() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [splitOpen, setSplitOpen] = useState(false);
+  const [callOpen, setCallOpen] = useState(false);
   const [reportingMessage, setReportingMessage] = useState<TranscriptMessage | null>(null);
   const [isOffline, setIsOffline] = useState(false);
 
@@ -459,7 +464,7 @@ export function MudraHome() {
               ))}
             </select>
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 flex-wrap">
             <button
               type="button"
               onClick={() => setSplitOpen(true)}
@@ -468,6 +473,28 @@ export function MudraHome() {
               <Columns2 className="w-4 h-4 text-indigo-600" />
               {dict.splitScreen}
             </button>
+            <button
+              type="button"
+              onClick={() => setCallOpen(true)}
+              className="min-h-[48px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold flex items-center gap-1.5"
+            >
+              <PhoneCall className="w-4 h-4 text-indigo-600" />
+              {dict.callMode}
+            </button>
+            <Link
+              href="/history"
+              className="min-h-[48px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold flex items-center gap-1.5"
+            >
+              <History className="w-4 h-4 text-slate-600 dark:text-slate-300" />
+              {dict.history}
+            </Link>
+            <Link
+              href="/custom-signs"
+              className="min-h-[48px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold flex items-center gap-1.5"
+            >
+              <Hand className="w-4 h-4 text-emerald-600" />
+              Custom
+            </Link>
             <button
               type="button"
               onClick={() => setHandsFree(!handsFree)}
@@ -630,6 +657,7 @@ export function MudraHome() {
       </footer>
 
       <SettingsSheet open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <CallModeSheet open={callOpen} onClose={() => setCallOpen(false)} />
       <ReportSheet
         message={reportingMessage}
         onClose={() => setReportingMessage(null)}
