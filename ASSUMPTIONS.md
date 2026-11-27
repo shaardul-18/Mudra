@@ -1,0 +1,11 @@
+# Mudra — Assumptions & Decisions Log
+
+1. **Defaults Approved:** User confirmed `use defaults` on `PLAN.md` before Phase 1.
+2. **Wispr Flow Integration:** Implemented `WisprFlowProvider` as an env-configured speech adapter with an optional server proxy at `/api/speech/wispr` (`WISPR_FLOW_API_KEY`, `WISPR_FLOW_API_URL`, `NEXT_PUBLIC_WISPR_ENABLED`). Without credentials, it marks itself unavailable and falls through to `WebSpeechProvider` -> `TypedProvider` cleanly.
+3. **Database & Realtime:** Supabase (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`) is optional. When absent, all persistence uses Dexie (IndexedDB) and multi-tab/split-device Call Mode sync uses `BroadcastChannel`.
+4. **LLM Normalization & Glossing:** Deterministic local Hinglish rules + `lib/gloss` SOV engine run offline by default. Optional Gemini API (`GEMINI_API_KEY`) can enhance `/api/normalize` and `/api/gloss` with a strict timeout (2.5s) and automatic rule fallback.
+5. **Call Audio & Landmarks:** Supabase Realtime (with `BroadcastChannel` fallback) handles transcripts and consented landmark packets. Optional PeerJS WebRTC handles live audio/data when enabled by the user.
+6. **Target Demo Platform:** Primary target is Android Chrome (`360x800` / `412x915` portrait, landscape for call mode), with iOS Safari safeguards (`playsInline`, gesture audio unlock, typed fallback) documented in `README.md`.
+7. **Demo Language Pair:** Clinic reception scenario defaults to Hindi (`hi-IN`) / English (`en-IN`) / Hinglish for the hearing user and ISL (`packs/isl`) with English/Hindi captions for the deaf user, with all 11 Indian languages selectable independently for input and TTS.
+8. **Demo Sign Keyframes:** Since proprietary/licensed ISL video datasets cannot be bundled directly without licence verification, Mudra ships ~60 structured demo ISL gloss keyframe JSONs (`/public/signs/isl/*.json`, marked `demoData: true`) plus procedural A-Z / 0-9 fingerspelling and `/scripts/extract_landmarks.py` for real video extraction.
+9. **Web SMS Limitation:** Browsers/PWAs cannot send SMS silently; the Emergency page uses `sms:?body=...` with prefilled text and a Google Maps coordinates link, with an explicit honest UI notice.
