@@ -1,0 +1,98 @@
+import { describe, expect, it } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+import { extractGeometricFeatures } from '@/lib/recognizer/features';
+import { TrainedMlpRecognizer } from '@/lib/recognizer/mlp';
+
+function makeRealLikeHand(
+  ext: [number, number, number, number, number],
+  spread = 1.0,
+  thumbAcross = false
+): number[][] {
+  const pts: number[][] = [[0.5, 0.7, 0]];
+  const mcpX = [-0.04, -0.024, 0, 0.024, 0.048];
+  const mcpY = [-0.045, -0.1, -0.105, -0.098, -0.088];
+  const lens = [
+    [0.032, 0.026, 0.022],
+    [0.038, 0.026, 0.02],
+    [0.042, 0.029, 0.022],
+    [0.038, 0.027, 0.02],
+    [0.03, 0.021, 0.017],
+  ];
+  const baseAngles = [-0.65, -0.14, 0, 0.14, 0.3];
+
+  for (let f = 0; f < 5; f++) {
+    const e = ext[f]!;
+    const curl = 1 - e;
+    const splay = baseAngles[f]! * spread;
+    const mx = mcpX[f]! * (0.85 + 0.15 * spread);
+    const my = mcpY[f]!;
+    const [l1, l2, l3] = lens[f]!;
+
+    if (f === 0) {
+      let dx = Math.sin(splay) * (0.4 + 0.6 * e);
+      let dy = -Math.cos(splay) * (0.4 + 0.6 * e);
+      if (thumbAcross) {
+        dx = 0.75;
+        dy = -0.35;
+      }
+      const p1 = [0.5 + mx * 0.65, 0.7 + my * 0.65, -0.01];
+      const p2 = [0.5 + mx, 0.7 + my, -0.015];
+      const p3 = [p2[0]! + dx * l2!, p2[1]! + dy * l2!, -0.015 - 0.018 * curl];
+      const p4 = [
+        p3[0]! + dx * l3! * (1 - 0.5 * curl),
+        p3[1]! + dy * l3! * (1 - 0.4 * curl),
+        p3[2]! - 0.02 * curl,
+      ];
+      pts.push(p1, p2, p3, p4);
+    } else {
+      const a1 = curl * 1.15;
+      const a2 = a1 + curl * 1.25;
+      const a3 = a2 + curl * 0.85;
+      const dx = Math.sin(splay);
+      const p1 = [0.5 + mx, 0.7 + my, 0];
+      const p2 = [p1[0]! + dx * l1! * Math.cos(a1), p1[1]! - l1! * Math.cos(a1), -l1! * Math.sin(a1)];
+      const p3 = [p2[0]! + dx * l2! * Math.cos(a2), p2[1]! - l2! * Math.cos(a2), p2[2]! - l2! * Math.sin(a2)];
+      const p4 = [p3[0]! + dx * l3! * Math.cos(a3), p3[1]! - l3! * Math.cos(a3), p3[2]! - l3! * Math.sin(a3)];
+      pts.push(p1, p2, p3, p4);
+    }
+  }
+  return pts;
+}
+
+describe('Biomechanical features & Trained ISL MLP', () => {
+  it('computes 20 bounded invariant features with mirror invariance', () => {
+    const rightHand = makeRealLikeHand([0.2, 1, 1, 0.08, 0.08], 1.55); // V-sign
+    const leftHand = rightHand.map(([x, y, z]) => [1 - x!, y!, z!]);
+
+    const fR = extractGeometricFeatures(rightHand);
+    const fL = extractGeometricFeatures(leftHand);
+
+    expect(fR).toHaveLength(20);
+    // Finger extensions & pairwise distances match closely across left/right mirror
+    for (let i = 0; i < 14; i++) {
+      expect(Math.abs(fR[i]! - fL[i]!)).toBeLessThan(0.05);
+    }
+  });
+
+  it('loads trained public/models/isl-mlp.json and predicts V and HELLO accurately', () => {
+    const jsonPath = path.resolve(process.cwd(), 'public/models/isl-mlp.json');
+    const payload = JSON.parse(fs.readFileSync(jsonPath, 'utf-8'));
+
+    const rec = new TrainedMlpRecognizer();
+    (rec as unknown as { model: unknown }).model = payload;
+
+    const vHand = makeRealLikeHand([0.2, 1, 1, 0.08, 0.08], 1.55, true);
+    const vGuesses = rec.predict([{ t: 0, hands: [vHand] }]);
+    expect(vGuesses[0]?.gloss).toBe('V');
+    expect(vGuesses[0]?.confidence).toBeGreaterThan(0.8);
+
+    const openHand = makeRealLikeHand([1, 1, 1, 1, 1], 1.35);
+    const helloGuesses = rec.predict([{ t: 0, hands: [openHand] }], {
+      categoryName: 'Open_Palm',
+      score: 0.91,
+    });
+    expect(helloGuesses[0]?.gloss).toBe('HELLO');
+    expect(helloGuesses[0]?.confidence).toBeGreaterThan(0.85);
+  });
+});

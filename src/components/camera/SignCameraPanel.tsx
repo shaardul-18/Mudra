@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import type { Guess, LandmarkFrame } from '@/types';
 import { KNNRecognizer } from '@/lib/recognizer/knn';
-import { OnnxRecognizer } from '@/lib/recognizer/onnx';
+import { TrainedMlpRecognizer } from '@/lib/recognizer/mlp';
 import { MockRecognizer } from '@/lib/recognizer/mock';
 import { RecognizerSmoother } from '@/lib/recognizer/smoother';
 import { buildSentenceFromGlosses } from '@/lib/recognizer/sentenceBuilder';
@@ -25,7 +25,16 @@ import { useMudraStore } from '@/store/useMudraStore';
 import { getDictionary } from '@/lib/i18n';
 import { triggerHaptic } from '@/lib/utils/haptics';
 
-const DEMO_SIGN_WORDS = ['I', 'NEED', 'DOCTOR', 'PAIN', 'FEVER', 'WATER', 'HELP', 'THANK-YOU'];
+const DEMO_SIGN_WORDS = ['HELLO', 'HELP', 'DOCTOR', 'PAIN', 'WATER', 'YES', 'NO', 'THANK-YOU'];
+
+const HAND_BONES: Array<[number, number]> = [
+  [0, 1], [1, 2], [2, 3], [3, 4],
+  [0, 5], [5, 6], [6, 7], [7, 8],
+  [0, 9], [9, 10], [10, 11], [11, 12],
+  [0, 13], [13, 14], [14, 15], [15, 16],
+  [0, 17], [17, 18], [18, 19], [19, 20],
+  [5, 9], [9, 13], [13, 17],
+];
 
 export function SignCameraPanel({
   open,
@@ -35,7 +44,12 @@ export function SignCameraPanel({
 }: {
   open: boolean;
   onClose: () => void;
-  onSentenceReady: (glossTokens: string[], sentence: string, confidence: number, source: 'knn' | 'onnx' | 'mock') => void;
+  onSentenceReady: (
+    glossTokens: string[],
+    sentence: string,
+    confidence: number,
+    source: 'knn' | 'onnx' | 'mock'
+  ) => void;
   onLandmarkFrame?: (frame: LandmarkFrame) => void;
 }) {
   const uiLang = useMudraStore((s) => s.uiLang);
@@ -50,23 +64,25 @@ export function SignCameraPanel({
   const lumaCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const pipelineRef = useRef<LazyMediaPipePipeline | null>(null);
-  const knnRef = useRef<KNNRecognizer | null>(null);
-  const onnxRef = useRef<OnnxRecognizer | null>(null);
+  const mlpRef = useRef<TrainedMlpRecognizer | null>(null);
+  const customKnnRef = useRef<KNNRecognizer | null>(null);
+  const hasCustomSignsRef = useRef(false);
   const mockRef = useRef<MockRecognizer>(new MockRecognizer());
-  const smootherRef = useRef<RecognizerSmoother>(new RecognizerSmoother());
+  const smootherRef = useRef<RecognizerSmoother>(new RecognizerSmoother({ holdMs: 360, cooldownMs: 850 }));
   const fpsMonitorRef = useRef<FpsMonitor>(new FpsMonitor());
   const windowRef = useRef<LandmarkFrame[]>([]);
 
   const [permissionError, setPermissionError] = useState<string | null>(null);
   const [modelWarning, setModelWarning] = useState<string | null>(null);
-  const [delegateInfo, setDelegateInfo] = useState<string>('Initializing...');
+  const [delegateInfo, setDelegateInfo] = useState<string>('Loading AI...');
   const [fps, setFps] = useState<number>(0);
+  const [handDetected, setHandDetected] = useState(false);
   const [lowLight, setLowLight] = useState(false);
   const [handMissing, setHandMissing] = useState(false);
   const [top3, setTop3] = useState<Guess[]>([]);
   const [repeatHint, setRepeatHint] = useState(false);
   const [sentenceTokens, setSentenceTokens] = useState<string[]>([]);
-  const [activeSource, setActiveSource] = useState<'knn' | 'onnx' | 'mock'>('knn');
+  const [activeSource, setActiveSource] = useState<'knn' | 'onnx' | 'mock'>('onnx');
 
   const builtSentence = useMemo(
     () => buildSentenceFromGlosses(sentenceTokens, ttsLang),
@@ -89,35 +105,35 @@ export function SignCameraPanel({
     pipelineRef.current = null;
   }, []);
 
-  // Load KNN + custom signs from Dexie + optional ONNX model
+  // Load trained ISL MLP model + custom signs from Dexie
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
 
     async function setupRecognizers() {
-      const knn = new KNNRecognizer();
+      const mlp = new TrainedMlpRecognizer();
+      await mlp.load();
+      if (cancelled) return;
+      mlpRef.current = mlp;
+
+      const customKnn = new KNNRecognizer({ seedDefaults: false });
       if (db) {
         try {
           const custom = await db.customSigns.toArray();
-          for (const item of custom) {
-            for (const seq of item.templates) {
-              knn.addTemplate(item.gloss, seq);
+          if (custom.length > 0) {
+            hasCustomSignsRef.current = true;
+            for (const item of custom) {
+              for (const seq of item.templates) {
+                customKnn.addTemplate(item.gloss, seq);
+              }
             }
           }
         } catch {
-          // Ignore Dexie read errors
+          // Ignore Dexie errors
         }
       }
       if (cancelled) return;
-      knnRef.current = knn;
-
-      const onnx = new OnnxRecognizer();
-      const loadedOnnx = await onnx.tryLoad('isl');
-      if (cancelled) return;
-      onnxRef.current = onnx;
-      if (loadedOnnx) {
-        setActiveSource('onnx');
-      }
+      customKnnRef.current = customKnn;
     }
 
     void setupRecognizers();
@@ -126,7 +142,6 @@ export function SignCameraPanel({
     };
   }, [open]);
 
-  // Initialize camera + lazy MediaPipe Tasks
   const startCamera = useCallback(async () => {
     setPermissionError(null);
     setModelWarning(null);
@@ -137,9 +152,9 @@ export function SignCameraPanel({
       const stream = await navigator.mediaDevices.getUserMedia({
         video: {
           facingMode: 'user',
-          width: { ideal: 480 },
-          height: { ideal: 360 },
-          frameRate: { ideal: 24, max: 24 },
+          width: { ideal: 640 },
+          height: { ideal: 480 },
+          frameRate: { ideal: 24, max: 30 },
         },
         audio: false,
       });
@@ -150,7 +165,7 @@ export function SignCameraPanel({
       }
     } catch {
       setPermissionError(
-        'Camera access denied or unavailable. Enable camera permissions in browser settings, or turn on Demo mode below.'
+        'Camera access denied or unavailable. Allow camera permissions in your browser bar, or enable Demo mode below.'
       );
       return;
     }
@@ -159,13 +174,11 @@ export function SignCameraPanel({
     pipelineRef.current = pipeline;
     const res = await pipeline.init();
     if (!res.ok) {
-      setModelWarning(
-        'Offline without cached MediaPipe models — use Demo mode chips or custom sign simulator below.'
-      );
-      setDelegateInfo('Fallback');
+      setModelWarning(res.error || 'Could not initialize MediaPipe hand model.');
+      setDelegateInfo('Unavailable');
       return;
     }
-    setDelegateInfo(`MediaPipe (${res.delegate})`);
+    setDelegateInfo(`Trained ISL (${res.delegate})`);
   }, []);
 
   useEffect(() => {
@@ -179,7 +192,7 @@ export function SignCameraPanel({
     };
   }, [open, startCamera, stopCamera]);
 
-  // Processing loop capped ~20fps
+  // Synchronous RAF loop (never overlaps async ticks)
   useEffect(() => {
     if (!open) return;
     let rafId = 0;
@@ -198,18 +211,28 @@ export function SignCameraPanel({
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
       for (const hand of frame.hands) {
-        ctx.fillStyle = '#34D399';
+        if (hand.length < 21) continue;
+        ctx.strokeStyle = '#34D399';
+        ctx.lineWidth = 2.5;
+        for (const [a, b] of HAND_BONES) {
+          const pa = hand[a]!;
+          const pb = hand[b]!;
+          ctx.beginPath();
+          ctx.moveTo((1 - (pa[0] ?? 0)) * canvas.width, (pa[1] ?? 0) * canvas.height);
+          ctx.lineTo((1 - (pb[0] ?? 0)) * canvas.width, (pb[1] ?? 0) * canvas.height);
+          ctx.stroke();
+        }
+        ctx.fillStyle = '#FFFFFF';
         for (const p of hand) {
           ctx.beginPath();
-          ctx.arc((1 - (p[0] ?? 0)) * canvas.width, (p[1] ?? 0) * canvas.height, 3, 0, Math.PI * 2);
+          ctx.arc((1 - (p[0] ?? 0)) * canvas.width, (p[1] ?? 0) * canvas.height, 3.2, 0, Math.PI * 2);
           ctx.fill();
         }
       }
     };
 
-    const tick = async (now: number) => {
+    const tick = (now: number) => {
       if (demoMode) {
-        // Demo mode produces deterministic live predictions so presenter can show confidence gates anytime
         if (now - lastInferMs >= 320) {
           lastInferMs = now;
           const guesses = mockRef.current.predict(windowRef.current);
@@ -217,13 +240,13 @@ export function SignCameraPanel({
           const { smoothedTop3 } = smootherRef.current.update(guesses, now);
           setTop3(smoothedTop3);
         }
-        rafId = requestAnimationFrame((t) => void tick(t));
+        rafId = requestAnimationFrame(tick);
         return;
       }
 
       const video = videoRef.current;
       const pipeline = pipelineRef.current;
-      if (video && pipeline && now - lastInferMs >= 45) {
+      if (video && pipeline && now - lastInferMs >= 42) {
         lastInferMs = now;
         const stats = fpsMonitorRef.current.recordFrame(now);
         setFps(stats.fps);
@@ -231,28 +254,35 @@ export function SignCameraPanel({
         frameCounter += 1;
         if (frameCounter % 15 === 0 && lumaCanvasRef.current && video.readyState >= 2) {
           const luma = estimateFrameBrightness(video, lumaCanvasRef.current);
-          setLowLight(luma < 45);
+          setLowLight(luma < 42);
         }
 
-        const bundle = pipeline.detectFrame(video, now, { downscaled: stats.downscaled });
+        const bundle = pipeline.detectFrame(video, now);
         if (bundle) {
           drawOverlay(bundle.frame);
           onLandmarkFrame?.(bundle.frame);
 
-          const nearEdgeOrMissing = isHandNearEdge(bundle.frame.hands);
-          setHandMissing(nearEdgeOrMissing);
+          const hasHands = bundle.frame.hands.length > 0;
+          setHandDetected(hasHands);
+          setHandMissing(!hasHands || isHandNearEdge(bundle.frame.hands));
 
-          if (bundle.frame.hands.length > 0) {
+          if (hasHands) {
             windowRef.current.push(bundle.frame);
-            if (windowRef.current.length > 14) windowRef.current.shift();
+            if (windowRef.current.length > 10) windowRef.current.shift();
 
             let guesses: Guess[] = [];
-            if (onnxRef.current?.isReady) {
-              guesses = await onnxRef.current.predict(windowRef.current);
+            if (mlpRef.current) {
+              guesses = mlpRef.current.predict(windowRef.current, bundle.gesture);
               setActiveSource('onnx');
-            } else if (knnRef.current) {
-              guesses = knnRef.current.predict(windowRef.current);
-              setActiveSource('knn');
+            }
+
+            // Include user-recorded Custom Signs if any exist and score strongly
+            if (hasCustomSignsRef.current && customKnnRef.current) {
+              const customGuesses = customKnnRef.current.predict(windowRef.current);
+              if (customGuesses[0] && customGuesses[0].confidence > (guesses[0]?.confidence ?? 0)) {
+                guesses = [...customGuesses, ...guesses].slice(0, 3);
+                setActiveSource('knn');
+              }
             }
 
             const { smoothedTop3, committed } = smootherRef.current.update(guesses, now);
@@ -263,14 +293,17 @@ export function SignCameraPanel({
             } else if (committed?.action === 'repeat') {
               setRepeatHint(true);
             }
+          } else {
+            smootherRef.current.reset();
+            setTop3([]);
           }
         }
       }
 
-      rafId = requestAnimationFrame((t) => void tick(t));
+      rafId = requestAnimationFrame(tick);
     };
 
-    rafId = requestAnimationFrame((t) => void tick(t));
+    rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
   }, [open, demoMode, commitWord, onLandmarkFrame]);
 
@@ -283,17 +316,21 @@ export function SignCameraPanel({
       aria-label={dict.signButton}
       className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-end justify-center"
     >
-      <div className="w-full max-w-xl rounded-t-3xl bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-700 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] max-h-[94dvh] overflow-y-auto space-y-2.5">
-        {/* Header */}
+      <div className="w-full max-w-xl rounded-t-3xl bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-700 p-3.5 pb-[calc(0.85rem+env(safe-area-inset-bottom))] max-h-[94dvh] overflow-y-auto space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 flex-wrap">
             <h2 className="text-base font-bold text-slate-900 dark:text-white">
               {dict.signButton}
             </h2>
-            <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
-              {demoMode ? 'Demo recognizer' : `${activeSource.toUpperCase()} · ${delegateInfo}`}
+            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
+              {demoMode ? 'Demo recognizer' : delegateInfo}
               {fps > 0 && !demoMode ? ` · ${fps} fps` : ''}
             </span>
+            {handDetected && !demoMode && (
+              <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800">
+                Hand tracked
+              </span>
+            )}
           </div>
 
           <button
@@ -306,8 +343,8 @@ export function SignCameraPanel({
           </button>
         </div>
 
-        {/* Video + Landmark Overlay */}
-        <div className="relative rounded-2xl overflow-hidden bg-slate-950 aspect-[4/3] max-h-[240px] w-full flex items-center justify-center">
+        {/* Video + Full 21-point Hand Skeleton Overlay */}
+        <div className="relative rounded-2xl overflow-hidden bg-slate-950 aspect-[4/3] max-h-[250px] w-full flex items-center justify-center">
           {permissionError ? (
             <div className="p-4 text-center space-y-2.5 text-white">
               <CameraOff className="w-8 h-8 mx-auto text-rose-400" />
@@ -347,12 +384,10 @@ export function SignCameraPanel({
             </>
           )}
 
-          {/* Privacy note */}
           <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full text-[10px] font-medium bg-slate-950/75 text-slate-200">
             On-device video only
           </span>
 
-          {/* Low light / Hand out of frame hints */}
           <div className="absolute bottom-2 left-2 right-2 flex flex-wrap gap-1.5 justify-center">
             {lowLight && (
               <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-500 text-slate-950 flex items-center gap-1">
@@ -361,7 +396,7 @@ export function SignCameraPanel({
             )}
             {handMissing && !demoMode && !permissionError && (
               <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-900/85 text-amber-300">
-                Center your hand in frame
+                Show your hand clearly in frame
               </span>
             )}
           </div>
@@ -374,12 +409,11 @@ export function SignCameraPanel({
           </div>
         )}
 
-        {/* Demo Mode Controls (explicitly visible) */}
         {demoMode && (
           <div className="rounded-xl border border-amber-300 bg-amber-50 dark:bg-amber-950/40 p-2.5 space-y-2">
             <div className="flex items-center justify-between text-xs font-bold text-amber-900 dark:text-amber-200">
               <span className="flex items-center gap-1">
-                <Sparkles className="w-4 h-4" /> Demo mode active (tap a sign or advance)
+                <Sparkles className="w-4 h-4" /> Demo mode active
               </span>
               <button
                 type="button"
@@ -407,10 +441,10 @@ export function SignCameraPanel({
           </div>
         )}
 
-        {/* Top-3 Confidence Chips (Safety Gate: >=85% auto-accepts, 50-84% tap, <50% Repeat) */}
+        {/* Top-3 Confidence Chips */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between text-xs text-slate-600 dark:text-slate-300">
-            <span>Top-3 guesses (≥85% auto-adds, 50–84% tap to confirm)</span>
+            <span>Hold sign ~0.4s (≥85% auto-adds, 50–84% tap to confirm)</span>
             {repeatHint && (
               <span className="font-bold text-rose-600 dark:text-rose-400">
                 {dict.pleaseRepeat}
@@ -420,7 +454,7 @@ export function SignCameraPanel({
           <div className="grid grid-cols-3 gap-2">
             {top3.length === 0 ? (
               <div className="col-span-3 text-center text-xs text-slate-500 py-2">
-                Hold a sign steady for ~400 ms...
+                {handDetected ? 'Analyzing hand shape...' : 'Waiting for hand in frame...'}
               </div>
             ) : (
               top3.map((g, idx) => (
@@ -428,7 +462,7 @@ export function SignCameraPanel({
                   key={`${g.gloss}-${idx}`}
                   type="button"
                   onClick={() => commitWord(g.gloss)}
-                  className={`min-h-[48px] px-2 rounded-xl border text-xs font-bold flex flex-col items-center justify-center ${
+                  className={`min-h-[52px] px-2 rounded-xl border text-xs font-bold flex flex-col items-center justify-center transition-colors ${
                     g.confidence >= 0.85
                       ? 'bg-emerald-600 text-white border-emerald-700'
                       : g.confidence >= 0.5
@@ -445,16 +479,16 @@ export function SignCameraPanel({
         </div>
 
         {/* Sentence Builder + Speak TTS */}
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 p-2.5 space-y-2">
+        <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 p-3 space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <div className="flex flex-wrap gap-1 min-h-[32px] items-center">
+            <div className="flex flex-wrap gap-1.5 min-h-[32px] items-center">
               {sentenceTokens.length === 0 ? (
                 <span className="text-xs text-slate-500">Signed words appear here...</span>
               ) : (
                 sentenceTokens.map((t, i) => (
                   <span
                     key={`${t}-${i}`}
-                    className="px-2 py-0.5 rounded-lg bg-indigo-700 text-white text-xs font-bold"
+                    className="px-2.5 py-0.5 rounded-lg bg-indigo-700 text-white text-xs font-bold"
                   >
                     {t}
                   </span>

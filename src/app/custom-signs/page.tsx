@@ -84,7 +84,7 @@ export default function CustomSignsPage() {
     const capture = () => {
       const now = performance.now();
       if (videoRef.current && pipelineRef.current) {
-        const res = pipelineRef.current.detectFrame(videoRef.current, now, { downscaled: true });
+        const res = pipelineRef.current.detectFrame(videoRef.current, now);
         if (res && res.frame.hands.length > 0) {
           frames.push(res.frame);
         }
