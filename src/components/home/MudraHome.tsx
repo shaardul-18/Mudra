@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import {
   Camera,
   Mic,
@@ -19,6 +20,11 @@ import { SignAvatar } from '@/components/avatar/SignAvatar';
 import { TranscriptList } from '@/components/conversation/TranscriptList';
 import { LowConfidenceEditor } from '@/components/conversation/LowConfidenceEditor';
 import { SettingsSheet } from '@/components/sheets/SettingsSheet';
+
+const SignCameraPanel = dynamic(
+  () => import('@/components/camera/SignCameraPanel').then((m) => m.SignCameraPanel),
+  { ssr: false }
+);
 import { LOW_SPEECH_CONFIDENCE_THRESHOLD, speechManager } from '@/lib/speech/manager';
 import { parseVoiceCommand } from '@/lib/speech/commands';
 import { VoiceActivityMonitor } from '@/lib/speech/vad';
@@ -74,7 +80,7 @@ export function MudraHome() {
   const [typedText, setTypedText] = useState('');
   const [interimText, setInterimText] = useState('');
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [cameraPlaceholderMsg, setCameraPlaceholderMsg] = useState(false);
+  const [cameraOpen, setCameraOpen] = useState(false);
 
   const vadRef = useRef<VoiceActivityMonitor | null>(null);
   const isListeningRef = useRef(false);
@@ -474,22 +480,6 @@ export function MudraHome() {
           captionText={latestMessage?.normalizedText}
         />
 
-        {/* Phase 1 camera trigger feedback (full MediaPipe + KNN recognizer wired in Phase 2) */}
-        {cameraPlaceholderMsg && (
-          <div className="rounded-2xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/40 p-3 text-xs text-indigo-900 dark:text-indigo-100 flex items-center justify-between gap-2">
-            <span>
-              Sign Camera (MediaPipe + KNN/ONNX recognizer) activates in Phase 2. Use the quick phrases or Mic below to test Flow A now.
-            </span>
-            <button
-              type="button"
-              onClick={() => setCameraPlaceholderMsg(false)}
-              className="min-h-[48px] px-3 rounded-xl font-bold text-indigo-700 dark:text-indigo-300"
-            >
-              OK
-            </button>
-          </div>
-        )}
-
         {/* Quick 1-tap demo phrases */}
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
           <Sparkles className="w-4 h-4 text-indigo-600 shrink-0" />
@@ -575,7 +565,7 @@ export function MudraHome() {
 
             <button
               type="button"
-              onClick={() => setCameraPlaceholderMsg((v) => !v)}
+              onClick={() => setCameraOpen(true)}
               className="min-h-[60px] px-3 rounded-2xl font-bold text-sm sm:text-base bg-emerald-700 hover:bg-emerald-800 text-white flex items-center justify-center gap-2 shadow-sm transition-transform active:scale-[0.98]"
             >
               <Camera className="w-5 h-5 shrink-0" />
@@ -586,6 +576,28 @@ export function MudraHome() {
       </footer>
 
       <SettingsSheet open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <SignCameraPanel
+        open={cameraOpen}
+        onClose={() => setCameraOpen(false)}
+        onSentenceReady={(glossTokens, sentence, confidence, source) => {
+          addMessage({
+            speaker: 'deaf',
+            rawText: glossTokens.join(' '),
+            normalizedText: sentence,
+            glossTokens,
+            language: ttsLang,
+            confidence,
+            provider: source,
+            needsConfirmation: false,
+            wasCorrected: false,
+          });
+          setConversationState('speaking');
+          const res = speakText(sentence, ttsLang, {
+            onEnd: () => setConversationState('idle'),
+          });
+          setVoiceMissingWarning(res.voiceMissing);
+        }}
+      />
     </div>
   );
 }
