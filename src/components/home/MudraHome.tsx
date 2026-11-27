@@ -81,6 +81,7 @@ export function MudraHome() {
   const [typedText, setTypedText] = useState('');
   const [interimText, setInterimText] = useState('');
   const [micLevel, setMicLevel] = useState(0);
+  const [voiceMode, setVoiceMode] = useState<'auto' | 'whisper'>('auto');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [splitOpen, setSplitOpen] = useState(false);
@@ -296,7 +297,16 @@ export function MudraHome() {
             'rose'
           );
         } else if (err.code === 'no-speech') {
-          notifyBothSides(dict.pleaseRepeat, dict.pleaseRepeat, 'amber');
+          if (speechManager.voiceEngineMode === 'auto') {
+            setActiveProvider('webspeech', speechManager.localWhisper.label);
+            setVoiceMode('whisper');
+            speechManager.setVoiceEngineMode('whisper');
+          }
+          notifyBothSides(
+            err.message || 'No voice heard — switched to Mic Recorder (Whisper). Tap Speak again.',
+            dict.pleaseRepeat,
+            'amber'
+          );
         } else if (err.code !== 'aborted') {
           notifyBothSides(err.message || 'Please type or try speaking again', dict.pleaseRepeat, 'amber');
         }
@@ -440,12 +450,24 @@ export function MudraHome() {
 
       {/* Calm, Focused Main Stage */}
       <main className="flex-1 w-full max-w-2xl mx-auto px-3 py-3 space-y-3 pb-4">
-        {/* Subtle Status Row */}
+        {/* Subtle Status Row + Voice Engine Switch */}
         <div className="flex items-center justify-between gap-2">
           <StateBadge state={conversationState} />
-          <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            {activeProviderLabel} · ISL
-          </span>
+          <button
+            type="button"
+            onClick={() => {
+              const next = voiceMode === 'auto' ? 'whisper' : 'auto';
+              setVoiceMode(next);
+              speechManager.setVoiceEngineMode(next);
+              void speechManager.resolveBestProvider().then((p) => {
+                setActiveProvider(p.id, p.label);
+              });
+            }}
+            className="min-h-[48px] px-3 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800"
+            title="Tap to switch between Browser Speech and On-Device Whisper Recorder"
+          >
+            {voiceMode === 'whisper' ? 'Mic: Whisper Recorder' : `Mic: ${activeProviderLabel}`} · Tap to switch
+          </button>
         </div>
 
         {/* One-time notice */}
@@ -489,26 +511,28 @@ export function MudraHome() {
           </div>
         )}
 
-        {/* Live Microphone Waveform & Interim Speech Preview */}
-        {conversationState === 'listening' && (
+        {/* Live Microphone Waveform & Interim Speech / Whisper Progress Preview */}
+        {(conversationState === 'listening' || Boolean(interimText)) && (
           <div className="rounded-2xl border border-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 px-3.5 py-2.5 space-y-1.5">
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-xs font-bold text-indigo-800 dark:text-indigo-200">
-                Listening ({inputLang}) — speak clearly, tap Stop when done
-              </span>
-              <div className="flex items-end gap-1 h-4" aria-hidden="true">
-                {[0.3, 0.6, 1, 0.7, 0.4].map((scale, i) => (
-                  <span
-                    key={i}
-                    className="w-1 rounded-full bg-indigo-600 dark:bg-indigo-400 transition-all duration-75"
-                    style={{ height: `${Math.max(20, Math.min(100, micLevel * 100 * scale))}%` }}
-                  />
-                ))}
+            {conversationState === 'listening' && (
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-xs font-bold text-indigo-800 dark:text-indigo-200">
+                  Listening ({inputLang}) — speak clearly, tap Stop when done
+                </span>
+                <div className="flex items-end gap-1 h-4" aria-hidden="true">
+                  {[0.3, 0.6, 1, 0.7, 0.4].map((scale, i) => (
+                    <span
+                      key={i}
+                      className="w-1 rounded-full bg-indigo-600 dark:bg-indigo-400 transition-all duration-75"
+                      style={{ height: `${Math.max(20, Math.min(100, micLevel * 100 * scale))}%` }}
+                    />
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
             {interimText && (
               <p className="text-sm font-medium text-indigo-950 dark:text-white">
-                &ldquo;{interimText}&rdquo;
+                {interimText}
               </p>
             )}
           </div>

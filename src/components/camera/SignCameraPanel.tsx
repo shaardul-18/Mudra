@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import type { Guess, LandmarkFrame } from '@/types';
 import { KNNRecognizer } from '@/lib/recognizer/knn';
-import { TrainedMlpRecognizer } from '@/lib/recognizer/mlp';
+import { HybridSignRecognizer, type FingerDebugState } from '@/lib/recognizer/hybrid';
 import { MockRecognizer } from '@/lib/recognizer/mock';
 import { RecognizerSmoother } from '@/lib/recognizer/smoother';
 import { buildSentenceFromGlosses } from '@/lib/recognizer/sentenceBuilder';
@@ -64,7 +64,7 @@ export function SignCameraPanel({
   const lumaCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const pipelineRef = useRef<LazyMediaPipePipeline | null>(null);
-  const mlpRef = useRef<TrainedMlpRecognizer | null>(null);
+  const hybridRef = useRef<HybridSignRecognizer | null>(null);
   const customKnnRef = useRef<KNNRecognizer | null>(null);
   const hasCustomSignsRef = useRef(false);
   const mockRef = useRef<MockRecognizer>(new MockRecognizer());
@@ -77,6 +77,7 @@ export function SignCameraPanel({
   const [delegateInfo, setDelegateInfo] = useState<string>('Loading AI...');
   const [fps, setFps] = useState<number>(0);
   const [handDetected, setHandDetected] = useState(false);
+  const [fingerDebug, setFingerDebug] = useState<FingerDebugState | null>(null);
   const [lowLight, setLowLight] = useState(false);
   const [handMissing, setHandMissing] = useState(false);
   const [top3, setTop3] = useState<Guess[]>([]);
@@ -111,10 +112,10 @@ export function SignCameraPanel({
     let cancelled = false;
 
     async function setupRecognizers() {
-      const mlp = new TrainedMlpRecognizer();
-      await mlp.load();
+      const hybrid = new HybridSignRecognizer();
+      await hybrid.init();
       if (cancelled) return;
-      mlpRef.current = mlp;
+      hybridRef.current = hybrid;
 
       const customKnn = new KNNRecognizer({ seedDefaults: false });
       if (db) {
@@ -268,11 +269,12 @@ export function SignCameraPanel({
 
           if (hasHands) {
             windowRef.current.push(bundle.frame);
-            if (windowRef.current.length > 10) windowRef.current.shift();
+            if (windowRef.current.length > 14) windowRef.current.shift();
 
             let guesses: Guess[] = [];
-            if (mlpRef.current) {
-              guesses = mlpRef.current.predict(windowRef.current, bundle.gesture);
+            if (hybridRef.current) {
+              setFingerDebug(hybridRef.current.inspectFrame(windowRef.current));
+              guesses = hybridRef.current.predict(windowRef.current, bundle.gesture);
               setActiveSource('onnx');
             }
 
@@ -295,6 +297,7 @@ export function SignCameraPanel({
             }
           } else {
             smootherRef.current.reset();
+            setFingerDebug(null);
             setTop3([]);
           }
         }
@@ -441,10 +444,44 @@ export function SignCameraPanel({
           </div>
         )}
 
-        {/* Top-3 Confidence Chips */}
+        {/* Live Finger-State Tracker + Top-3 Confidence Chips */}
         <div className="space-y-1.5">
+          {fingerDebug && !demoMode && (
+            <div className="flex items-center justify-center gap-1.5 text-[11px] font-bold">
+              {(
+                [
+                  ['T', fingerDebug.thumb],
+                  ['I', fingerDebug.index],
+                  ['M', fingerDebug.middle],
+                  ['R', fingerDebug.ring],
+                  ['P', fingerDebug.pinky],
+                ] as const
+              ).map(([letter, active]) => (
+                <span
+                  key={letter}
+                  className={`w-7 h-7 rounded-lg flex items-center justify-center ${
+                    active
+                      ? 'bg-emerald-600 text-white'
+                      : 'bg-slate-200 dark:bg-slate-800 text-slate-500'
+                  }`}
+                >
+                  {letter}
+                </span>
+              ))}
+              {fingerDebug.pinch && (
+                <span className="px-2 py-1 rounded-lg bg-indigo-100 text-indigo-800">Pinch</span>
+              )}
+              {fingerDebug.twoHands && (
+                <span className="px-2 py-1 rounded-lg bg-sky-100 text-sky-800">2-Hand</span>
+              )}
+              {fingerDebug.moving && (
+                <span className="px-2 py-1 rounded-lg bg-amber-100 text-amber-800">Motion</span>
+              )}
+            </div>
+          )}
+
           <div className="flex items-center justify-between text-xs text-slate-600 dark:text-slate-300">
-            <span>Hold sign ~0.4s (≥85% auto-adds, 50–84% tap to confirm)</span>
+            <span>Hold sign ~0.4s (≥85% auto-adds, or tap any guess)</span>
             {repeatHint && (
               <span className="font-bold text-rose-600 dark:text-rose-400">
                 {dict.pleaseRepeat}

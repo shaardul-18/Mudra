@@ -23,14 +23,20 @@ const LANG_TO_WHISPER: Record<LanguageCode, string> = {
   'or-IN': 'hindi',
 };
 
-async function getWhisperPipeline(): Promise<AsrPipeline> {
+async function getWhisperPipeline(onStatus?: (msg: string) => void): Promise<AsrPipeline> {
   if (cachedPipeline) return cachedPipeline;
   if (!pipelinePromise) {
     pipelinePromise = (async () => {
+      onStatus?.('Loading on-device Whisper speech model (first time only)...');
       const { pipeline, env } = await import('@huggingface/transformers');
       env.allowLocalModels = false;
       const asr = await pipeline('automatic-speech-recognition', 'Xenova/whisper-tiny', {
         dtype: 'q8',
+        progress_callback: (info: { status?: string; progress?: number }) => {
+          if (info?.status === 'progress' && typeof info.progress === 'number') {
+            onStatus?.(`Loading Whisper speech model (${Math.round(info.progress)}%)...`);
+          }
+        },
       });
       cachedPipeline = asr as unknown as AsrPipeline;
       return cachedPipeline;
@@ -62,14 +68,13 @@ async function decodeTo16kMono(blob: Blob): Promise<Float32Array> {
 }
 
 /**
- * Universal browser audio recorder + on-device Whisper WASM fallback.
- * Guarantees voice recording works on laptops/desktops (Edge, Brave, Firefox, Chrome)
- * even when cloud Web Speech API is unavailable or blocked.
+ * Universal browser MediaRecorder + on-device Whisper WASM transcriber.
+ * Uses a single clean getUserMedia stream (zero driver conflict) and live RMS level meter.
  */
 export class LocalWhisperProvider implements SpeechProvider {
   readonly id = 'webspeech' as const;
-  readonly label = 'Local Mic (Whisper)';
-  confidence = 0.86;
+  readonly label = 'Mic Recorder (Whisper)';
+  confidence = 0.88;
 
   onPartial: ((event: SpeechResultEvent) => void) | null = null;
   onFinal: ((event: SpeechResultEvent) => void) | null = null;
@@ -82,6 +87,7 @@ export class LocalWhisperProvider implements SpeechProvider {
   private rafId: number | null = null;
   private chunks: BlobPart[] = [];
   private activeLang: LanguageCode = 'en-IN';
+  private peakLevel = 0;
 
   async isAvailable(): Promise<boolean> {
     return (
@@ -95,6 +101,7 @@ export class LocalWhisperProvider implements SpeechProvider {
   async start(lang: LanguageCode): Promise<void> {
     this.activeLang = lang;
     this.cleanup();
+    this.peakLevel = 0;
 
     try {
       this.stream = await navigator.mediaDevices.getUserMedia({
@@ -107,13 +114,15 @@ export class LocalWhisperProvider implements SpeechProvider {
     } catch (err) {
       const name = err instanceof Error ? err.name : '';
       this.onError?.({
-        code: name === 'NotAllowedError' || name === 'PermissionDeniedError' ? 'permission-denied' : 'unavailable',
-        message: 'Microphone permission denied or no mic connected',
+        code:
+          name === 'NotAllowedError' || name === 'PermissionDeniedError'
+            ? 'permission-denied'
+            : 'unavailable',
+        message: 'Microphone permission denied or no mic found',
       });
       throw err;
     }
 
-    // Live audio level meter so user sees mic picking up sound immediately
     try {
       const AudioCtx =
         window.AudioContext ||
@@ -132,7 +141,9 @@ export class LocalWhisperProvider implements SpeechProvider {
           const v = buf[i] ?? 0;
           sum += v * v;
         }
-        this.onLevel?.(Math.min(1, Math.sqrt(sum / buf.length) * 5));
+        const level = Math.min(1, Math.sqrt(sum / buf.length) * 6);
+        if (level > this.peakLevel) this.peakLevel = level;
+        this.onLevel?.(level);
         this.rafId = requestAnimationFrame(tick);
       };
       this.rafId = requestAnimationFrame(tick);
@@ -149,15 +160,24 @@ export class LocalWhisperProvider implements SpeechProvider {
     this.recorder.onstop = async () => {
       const mime = this.recorder?.mimeType || 'audio/webm';
       const blob = new Blob(this.chunks, { type: mime });
+      const hadSignal = this.peakLevel > 0.02;
       this.cleanup();
 
-      if (blob.size < 400) {
-        this.onError?.({ code: 'no-speech', message: 'Recording too short' });
+      if (blob.size < 300) {
+        this.onError?.({ code: 'no-speech', message: 'Recording too short — hold/speak longer' });
+        return;
+      }
+
+      if (!hadSignal) {
+        this.onError?.({
+          code: 'no-speech',
+          message: 'Microphone input was silent — check your laptop mic input device',
+        });
         return;
       }
 
       this.onPartial?.({
-        text: 'Transcribing recorded audio...',
+        text: 'Transcribing your voice...',
         confidence: 0.9,
         isFinal: false,
         provider: 'webspeech',
@@ -165,26 +185,36 @@ export class LocalWhisperProvider implements SpeechProvider {
 
       try {
         const samples = await decodeTo16kMono(blob);
-        const asr = await getWhisperPipeline();
+        const asr = await getWhisperPipeline((msg) => {
+          this.onPartial?.({
+            text: msg,
+            confidence: 0.9,
+            isFinal: false,
+            provider: 'webspeech',
+          });
+        });
         const result = await asr(samples, {
           language: LANG_TO_WHISPER[this.activeLang] ?? 'english',
           task: 'transcribe',
         });
-        const text = (result.text ?? '').trim();
+        const text = (result.text ?? '')
+          .replace(/\[BLANK_AUDIO\]/gi, '')
+          .trim();
         if (text) {
           this.onFinal?.({
             text,
-            confidence: 0.86,
+            confidence: 0.88,
             isFinal: true,
             provider: 'webspeech',
           });
         } else {
-          this.onError?.({ code: 'no-speech', message: 'Could not hear words clearly' });
+          this.onError?.({ code: 'no-speech', message: 'Could not recognize words clearly' });
         }
       } catch {
+        pipelinePromise = null;
         this.onError?.({
           code: 'network',
-          message: 'Local Whisper model could not load offline — use typed input below',
+          message: 'Could not load Whisper speech model — type below or check internet for first download',
         });
       }
     };

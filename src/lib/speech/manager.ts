@@ -7,6 +7,8 @@ import type { SpeechErrorEvent, SpeechProvider, SpeechResultEvent } from './type
 
 export const LOW_SPEECH_CONFIDENCE_THRESHOLD = 0.6;
 
+export type PreferredVoiceEngine = 'auto' | 'whisper' | 'browser';
+
 export class SpeechManager {
   readonly wispr = new WisprFlowProvider();
   readonly webspeech = new WebSpeechProvider();
@@ -14,7 +16,8 @@ export class SpeechManager {
   readonly typed = new TypedProvider();
 
   private activeProvider: SpeechProvider = this.typed;
-  private micLevelCleanup: (() => void) | null = null;
+  private preferredEngine: PreferredVoiceEngine = 'auto';
+  private webSpeechFailedOnce = false;
 
   get activeProviderId(): ProviderId {
     return this.activeProvider.id;
@@ -24,10 +27,25 @@ export class SpeechManager {
     return this.activeProvider.label;
   }
 
+  get voiceEngineMode(): PreferredVoiceEngine {
+    return this.preferredEngine;
+  }
+
+  setVoiceEngineMode(mode: PreferredVoiceEngine): void {
+    this.preferredEngine = mode;
+    if (mode === 'browser') this.webSpeechFailedOnce = false;
+  }
+
   async resolveBestProvider(): Promise<SpeechProvider> {
     if (await this.wispr.isAvailable()) {
       this.activeProvider = this.wispr;
       return this.wispr;
+    }
+    if (this.preferredEngine === 'whisper' || (this.preferredEngine === 'auto' && this.webSpeechFailedOnce)) {
+      if (await this.localWhisper.isAvailable()) {
+        this.activeProvider = this.localWhisper;
+        return this.localWhisper;
+      }
     }
     if (await this.webspeech.isAvailable()) {
       this.activeProvider = this.webspeech;
@@ -41,51 +59,6 @@ export class SpeechManager {
     return this.typed;
   }
 
-  private async startLevelProbe(onLevel?: (rms: number) => void): Promise<void> {
-    this.stopLevelProbe();
-    if (!onLevel || typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) return;
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const AudioCtx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      const ctx = new AudioCtx();
-      const src = ctx.createMediaStreamSource(stream);
-      const analyser = ctx.createAnalyser();
-      analyser.fftSize = 256;
-      src.connect(analyser);
-      const buf = new Float32Array(analyser.fftSize);
-      let raf = 0;
-      let active = true;
-      const tick = () => {
-        if (!active) return;
-        analyser.getFloatTimeDomainData(buf);
-        let sum = 0;
-        for (let i = 0; i < buf.length; i++) {
-          const v = buf[i] ?? 0;
-          sum += v * v;
-        }
-        onLevel(Math.min(1, Math.sqrt(sum / buf.length) * 5));
-        raf = requestAnimationFrame(tick);
-      };
-      raf = requestAnimationFrame(tick);
-      this.micLevelCleanup = () => {
-        active = false;
-        cancelAnimationFrame(raf);
-        stream.getTracks().forEach((t) => t.stop());
-        ctx.close().catch(() => undefined);
-        onLevel(0);
-      };
-    } catch {
-      // Ignore if mic probe conflicts or is denied; provider itself reports permission error
-    }
-  }
-
-  private stopLevelProbe(): void {
-    this.micLevelCleanup?.();
-    this.micLevelCleanup = null;
-  }
-
   async startListening(
     lang: LanguageCode,
     handlers: {
@@ -96,26 +69,39 @@ export class SpeechManager {
       onLevel?: (rms: number) => void;
     }
   ): Promise<ProviderId> {
-    const candidates: SpeechProvider[] = [this.wispr, this.webspeech, this.localWhisper, this.typed];
+    const preferWhisper =
+      this.preferredEngine === 'whisper' ||
+      (this.preferredEngine === 'auto' && this.webSpeechFailedOnce);
 
-    const activateCandidate = async (candidate: SpeechProvider): Promise<boolean> => {
+    // IMPORTANT: Never open a concurrent getUserMedia stream when WebSpeech runs,
+    // because Windows laptop audio drivers lock the mic if both run simultaneously.
+    const candidates: SpeechProvider[] = preferWhisper
+      ? [this.wispr, this.localWhisper, this.webspeech, this.typed]
+      : [this.wispr, this.webspeech, this.localWhisper, this.typed];
+
+    for (const candidate of candidates) {
       const ok = await candidate.isAvailable();
-      if (!ok) return false;
+      if (!ok) continue;
 
-      candidate.onPartial = handlers.onPartial;
+      let gotAnySpeech = false;
+      candidate.onPartial = (ev) => {
+        gotAnySpeech = true;
+        handlers.onPartial(ev);
+      };
       candidate.onFinal = (ev) => {
-        this.stopLevelProbe();
+        gotAnySpeech = true;
         handlers.onFinal(ev);
       };
       candidate.onError = (err) => {
-        this.stopLevelProbe();
-        // Auto-fall-through from WebSpeech network/unavailable errors (e.g. Brave, Edge, Firefox) to LocalWhisper!
         if (
           candidate === this.webspeech &&
-          (err.code === 'network' || err.code === 'unavailable')
+          !gotAnySpeech &&
+          (err.code === 'network' || err.code === 'unavailable' || err.code === 'no-speech')
         ) {
+          // Remember that browser WebSpeech failed on this device so next tap uses LocalWhisper directly
+          this.webSpeechFailedOnce = true;
           void this.localWhisper.isAvailable().then((whisperOk) => {
-            if (whisperOk) {
+            if (whisperOk && (err.code === 'network' || err.code === 'unavailable')) {
               this.localWhisper.onLevel = handlers.onLevel ?? null;
               this.localWhisper.onPartial = handlers.onPartial;
               this.localWhisper.onFinal = handlers.onFinal;
@@ -124,7 +110,11 @@ export class SpeechManager {
               handlers.onProviderSelected('webspeech', this.localWhisper.label);
               void this.localWhisper.start(lang).catch(() => handlers.onError(err));
             } else {
-              handlers.onError(err);
+              handlers.onError({
+                code: err.code,
+                message:
+                  'Browser speech heard nothing — switched to Mic Recorder (Whisper). Tap Speak again.',
+              });
             }
           });
           return;
@@ -137,20 +127,11 @@ export class SpeechManager {
         handlers.onProviderSelected(candidate.id, candidate.label);
         if (candidate === this.localWhisper) {
           this.localWhisper.onLevel = handlers.onLevel ?? null;
-        } else if (candidate === this.webspeech) {
-          void this.startLevelProbe(handlers.onLevel);
         }
         await candidate.start(lang);
-        return true;
-      } catch {
-        this.stopLevelProbe();
-        return false;
-      }
-    };
-
-    for (const candidate of candidates) {
-      if (await activateCandidate(candidate)) {
         return candidate.id;
+      } catch {
+        continue;
       }
     }
 
@@ -160,7 +141,6 @@ export class SpeechManager {
   }
 
   stop(): void {
-    this.stopLevelProbe();
     this.activeProvider.stop();
   }
 

@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { extractGeometricFeatures } from '@/lib/recognizer/features';
 import { TrainedMlpRecognizer } from '@/lib/recognizer/mlp';
+import { HybridSignRecognizer } from '@/lib/recognizer/hybrid';
 
 function makeRealLikeHand(
   ext: [number, number, number, number, number],
@@ -94,5 +95,28 @@ describe('Biomechanical features & Trained ISL MLP', () => {
     });
     expect(helloGuesses[0]?.gloss).toBe('HELLO');
     expect(helloGuesses[0]?.confidence).toBeGreaterThan(0.85);
+  });
+
+  it('recognizes webcam finger states, motion, and two-hand signs via HybridSignRecognizer', () => {
+    const hybrid = new HybridSignRecognizer();
+
+    // Two index fingers -> PAIN
+    const idxHand = makeRealLikeHand([0.1, 1, 0.05, 0.05, 0.05], 1.0, true);
+    const pain = hybrid.predict([{ t: 0, hands: [idxHand, idxHand] }]);
+    expect(pain[0]?.gloss).toBe('PAIN');
+    expect(pain[0]?.confidence).toBeGreaterThanOrEqual(0.85);
+
+    // Thumb + pinky -> CALL
+    const callHand = makeRealLikeHand([1, 0.05, 0.05, 0.05, 1], 1.4);
+    const call = hybrid.predict([{ t: 0, hands: [callHand] }]);
+    expect(call[0]?.gloss).toBe('CALL');
+
+    // Waving index -> WHERE
+    const waveFrames = [0, 1, 2, 3].map((i) => ({
+      t: i * 80,
+      hands: [idxHand.map(([x, y, z]) => [x! + (i % 2 === 0 ? -0.05 : 0.05), y!, z!])],
+    }));
+    const where = hybrid.predict(waveFrames);
+    expect(where[0]?.gloss).toBe('WHERE');
   });
 });
