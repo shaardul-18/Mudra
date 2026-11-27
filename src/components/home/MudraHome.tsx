@@ -31,6 +31,8 @@ import { SettingsSheet } from '@/components/sheets/SettingsSheet';
 import { ReportSheet } from '@/components/sheets/ReportSheet';
 import { SplitScreenView } from '@/components/conversation/SplitScreenView';
 import { CallModeSheet } from '@/components/call/CallModeSheet';
+import { ConversationCoach } from '@/components/coach/ConversationCoach';
+import { OnboardingSheet } from '@/components/onboarding/OnboardingSheet';
 import { CONTEXT_PACK_LIST, CONTEXT_PACKS } from '@/lib/packs/contextPacks';
 import type { ContextPackId, LanguageCode, ProviderId, TranscriptMessage } from '@/types';
 
@@ -92,6 +94,7 @@ export function MudraHome() {
   const [cameraOpen, setCameraOpen] = useState(false);
   const [splitOpen, setSplitOpen] = useState(false);
   const [callOpen, setCallOpen] = useState(false);
+  const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [reportingMessage, setReportingMessage] = useState<TranscriptMessage | null>(null);
   const [isOffline, setIsOffline] = useState(false);
 
@@ -575,6 +578,12 @@ export function MudraHome() {
           })}
         </div>
 
+        {/* Conversation Coach (every 3rd exchange) */}
+        <ConversationCoach
+          messages={messages}
+          onPlaySign={(gloss) => playGlossSequence([gloss])}
+        />
+
         {/* Live Transcript */}
         <TranscriptList
           messages={messages}
@@ -656,7 +665,12 @@ export function MudraHome() {
         </div>
       </footer>
 
-      <SettingsSheet open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <SettingsSheet
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        onOpenOnboarding={() => setOnboardingOpen(true)}
+      />
+      <OnboardingSheet open={onboardingOpen} onClose={() => setOnboardingOpen(false)} />
       <CallModeSheet open={callOpen} onClose={() => setCallOpen(false)} />
       <ReportSheet
         message={reportingMessage}

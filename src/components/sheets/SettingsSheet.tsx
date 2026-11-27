@@ -1,12 +1,21 @@
 'use client';
 
 import React from 'react';
-import { X } from 'lucide-react';
+import Link from 'next/link';
+import { BarChart3, HelpCircle, X } from 'lucide-react';
 import { SUPPORTED_LANGUAGES, type LanguageCode, type ThemeMode } from '@/types';
 import { useMudraStore } from '@/store/useMudraStore';
 import { getDictionary } from '@/lib/i18n';
 
-export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function SettingsSheet({
+  open,
+  onClose,
+  onOpenOnboarding,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onOpenOnboarding?: () => void;
+}) {
   const inputLang = useMudraStore((s) => s.inputLang);
   const ttsLang = useMudraStore((s) => s.ttsLang);
   const uiLang = useMudraStore((s) => s.uiLang);
@@ -155,6 +164,11 @@ export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () =>
                 updateAccessibility({ hapticsEnabled: v, screenFlashEnabled: v }),
             },
             {
+              label: 'Low-bandwidth mode (landmarks only, audio/video off)',
+              checked: accessibility.lowBandwidth,
+              onChange: (v: boolean) => updateAccessibility({ lowBandwidth: v }),
+            },
+            {
               label: 'Demo mode (synthetic sign guesses)',
               checked: demoMode,
               onChange: (v: boolean) => setDemoMode(v),
@@ -175,6 +189,30 @@ export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () =>
               />
             </label>
           ))}
+        </div>
+
+        <div className="grid grid-cols-2 gap-2 pt-1">
+          {onOpenOnboarding && (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenOnboarding();
+              }}
+              className="min-h-[48px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold flex items-center justify-center gap-1.5"
+            >
+              <HelpCircle className="w-4 h-4 text-indigo-600" />
+              App Guide
+            </button>
+          )}
+          <Link
+            href="/dashboard"
+            onClick={onClose}
+            className="min-h-[48px] px-3 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-700 text-indigo-800 dark:text-indigo-200 text-xs font-bold flex items-center justify-center gap-1.5"
+          >
+            <BarChart3 className="w-4 h-4" />
+            Analytics
+          </Link>
         </div>
       </div>
     </div>
