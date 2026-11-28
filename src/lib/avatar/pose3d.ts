@@ -28,16 +28,16 @@ export interface Sign3DAnimation {
 
 export const REST_RIGHT: HandPose3D = {
   active: false,
-  pos: [0.22, 0.14, 0.14],
-  rot: [0.2, 0, -0.2],
-  fingers: [0.5, 0.35, 0.35, 0.35, 0.35],
+  pos: [0.21, 0.27, 0.16],
+  rot: [0.22, -0.08, -0.18],
+  fingers: [0.55, 0.4, 0.4, 0.4, 0.4],
 };
 
 export const REST_LEFT: HandPose3D = {
   active: false,
-  pos: [-0.22, 0.14, 0.14],
-  rot: [0.2, 0, 0.2],
-  fingers: [0.5, 0.35, 0.35, 0.35, 0.35],
+  pos: [-0.21, 0.27, 0.16],
+  rot: [0.22, 0.08, 0.18],
+  fingers: [0.55, 0.4, 0.4, 0.4, 0.4],
 };
 
 function rHand(

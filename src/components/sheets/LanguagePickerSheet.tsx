@@ -22,23 +22,23 @@ export function LanguagePickerSheet({
       role="dialog"
       aria-modal="true"
       aria-label="Choose language"
-      className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-end justify-center"
+      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end justify-center"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md rounded-t-3xl bg-white dark:bg-[#111827] border-t border-slate-200 dark:border-slate-800 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] max-h-[80dvh] overflow-y-auto space-y-3 shadow-2xl"
+        className="w-full max-w-md rounded-t-3xl bg-[#12141A] border-t border-[#262B38] p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] max-h-[80dvh] overflow-y-auto space-y-3 shadow-2xl"
       >
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-            <Globe className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+          <h2 className="text-base font-bold text-white flex items-center gap-2">
+            <Globe className="w-4 h-4 text-sky-400" />
             Language
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close language picker"
-            className="min-h-[48px] min-w-[48px] rounded-xl flex items-center justify-center text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+            className="min-h-[48px] min-w-[48px] rounded-xl flex items-center justify-center text-slate-400 hover:bg-[#1B1F29]"
           >
             <X className="w-5 h-5" />
           </button>
@@ -57,17 +57,15 @@ export function LanguagePickerSheet({
                 }}
                 className={`min-h-[52px] px-4 rounded-2xl border flex items-center justify-between text-left transition-colors ${
                   active
-                    ? 'bg-indigo-50 dark:bg-indigo-950/70 border-indigo-500 text-indigo-900 dark:text-indigo-100'
-                    : 'bg-slate-50 dark:bg-slate-900/70 border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 hover:border-slate-300'
+                    ? 'bg-sky-400/15 border-sky-400 text-white'
+                    : 'bg-[#181B23] border-[#262B38] text-slate-200 hover:border-slate-600'
                 }`}
               >
                 <div>
                   <span className="text-sm font-bold">{lang.nativeName}</span>
-                  <span className="ml-2 text-xs text-slate-500 dark:text-slate-400">
-                    {lang.name}
-                  </span>
+                  <span className="ml-2 text-xs text-slate-400">{lang.name}</span>
                 </div>
-                {active && <Check className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />}
+                {active && <Check className="w-4 h-4 text-sky-400 shrink-0" />}
               </button>
             );
           })}

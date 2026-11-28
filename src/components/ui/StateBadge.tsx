@@ -16,33 +16,28 @@ export function StateBadge({ state }: { state: ConversationState }) {
   > = {
     idle: {
       label: dict.states.idle,
-      classes:
-        'bg-white text-slate-700 border-slate-200 dark:bg-[#171B21] dark:text-slate-200 dark:border-slate-700',
-      icon: <CheckCircle2 className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />,
+      classes: 'bg-[#12141A] text-slate-200 border-[#262B38]',
+      icon: <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />,
     },
     listening: {
       label: dict.states.listening,
-      classes:
-        'bg-rose-50 text-rose-700 border-rose-300 dark:bg-rose-950/60 dark:text-rose-200 dark:border-rose-800',
-      icon: <Mic className="w-3.5 h-3.5" />,
+      classes: 'bg-rose-500/15 text-rose-300 border-rose-500/40',
+      icon: <Mic className="w-3.5 h-3.5 text-rose-400" />,
     },
     thinking: {
       label: dict.states.thinking,
-      classes:
-        'bg-amber-50 text-amber-800 border-amber-300 dark:bg-amber-950/60 dark:text-amber-200 dark:border-amber-800',
-      icon: <Loader2 className="w-3.5 h-3.5 animate-spin" />,
+      classes: 'bg-amber-500/15 text-amber-200 border-amber-500/40',
+      icon: <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-400" />,
     },
     signing: {
       label: dict.states.signing,
-      classes:
-        'bg-blue-50 text-blue-800 border-blue-200 dark:bg-blue-950/60 dark:text-blue-200 dark:border-blue-800',
-      icon: <Hand className="w-3.5 h-3.5" />,
+      classes: 'bg-sky-400/15 text-sky-200 border-sky-400/40',
+      icon: <Hand className="w-3.5 h-3.5 text-sky-400" />,
     },
     speaking: {
       label: dict.states.speaking,
-      classes:
-        'bg-teal-50 text-teal-800 border-teal-200 dark:bg-teal-950/60 dark:text-teal-200 dark:border-teal-800',
-      icon: <Volume2 className="w-3.5 h-3.5" />,
+      classes: 'bg-emerald-500/15 text-emerald-200 border-emerald-500/40',
+      icon: <Volume2 className="w-3.5 h-3.5 text-emerald-400" />,
     },
   };
 

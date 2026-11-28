@@ -12,7 +12,7 @@ import {
   Radio,
   X,
 } from 'lucide-react';
-import { SUPPORTED_LANGUAGES, type LanguageCode, type ThemeMode } from '@/types';
+import { SUPPORTED_LANGUAGES, type LanguageCode } from '@/types';
 import { useMudraStore } from '@/store/useMudraStore';
 import { getDictionary } from '@/lib/i18n';
 
@@ -45,7 +45,7 @@ export function SettingsSheet({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-end justify-center"
+      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end justify-center"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
@@ -53,21 +53,21 @@ export function SettingsSheet({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg rounded-t-3xl bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-700 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] max-h-[88dvh] overflow-y-auto space-y-4 shadow-2xl"
+        className="w-full max-w-lg rounded-t-3xl bg-[#12141A] border-t border-[#262B38] p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] max-h-[88dvh] overflow-y-auto space-y-4 shadow-2xl text-slate-100"
       >
         <div className="flex items-center justify-between">
-          <h2 className="text-lg font-bold text-slate-900 dark:text-white">{dict.settings}</h2>
+          <h2 className="text-lg font-bold text-white">{dict.settings}</h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close settings"
-            className="min-h-[48px] min-w-[48px] rounded-xl flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+            className="min-h-[48px] min-w-[48px] rounded-xl flex items-center justify-center text-slate-400 hover:bg-[#1B1F29]"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Modes & Tools (tucked cleanly out of the main screen) */}
+        {/* Modes & Tools */}
         <div className="grid grid-cols-2 gap-2">
           {onOpenSplit && (
             <button
@@ -76,9 +76,9 @@ export function SettingsSheet({
                 onClose();
                 onOpenSplit();
               }}
-              className="min-h-[48px] px-3 rounded-2xl border border-slate-200 dark:border-slate-700 text-xs font-semibold flex items-center justify-center gap-2"
+              className="min-h-[48px] px-3 rounded-2xl bg-[#181B23] border border-[#262B38] text-xs font-semibold flex items-center justify-center gap-2 hover:border-sky-400/50"
             >
-              <Columns2 className="w-4 h-4 text-indigo-600" />
+              <Columns2 className="w-4 h-4 text-sky-400" />
               {dict.splitScreen}
             </button>
           )}
@@ -89,40 +89,40 @@ export function SettingsSheet({
                 onClose();
                 onOpenCall();
               }}
-              className="min-h-[48px] px-3 rounded-2xl border border-slate-200 dark:border-slate-700 text-xs font-semibold flex items-center justify-center gap-2"
+              className="min-h-[48px] px-3 rounded-2xl bg-[#181B23] border border-[#262B38] text-xs font-semibold flex items-center justify-center gap-2 hover:border-sky-400/50"
             >
-              <PhoneCall className="w-4 h-4 text-indigo-600" />
+              <PhoneCall className="w-4 h-4 text-sky-400" />
               {dict.callMode}
             </button>
           )}
           <Link
             href="/history"
             onClick={onClose}
-            className="min-h-[48px] px-3 rounded-2xl border border-slate-200 dark:border-slate-700 text-xs font-semibold flex items-center justify-center gap-2"
+            className="min-h-[48px] px-3 rounded-2xl bg-[#181B23] border border-[#262B38] text-xs font-semibold flex items-center justify-center gap-2 hover:border-sky-400/50"
           >
-            <History className="w-4 h-4 text-slate-600 dark:text-slate-300" />
+            <History className="w-4 h-4 text-slate-300" />
             {dict.history}
           </Link>
           <Link
             href="/custom-signs"
             onClick={onClose}
-            className="min-h-[48px] px-3 rounded-2xl border border-slate-200 dark:border-slate-700 text-xs font-semibold flex items-center justify-center gap-2"
+            className="min-h-[48px] px-3 rounded-2xl bg-[#181B23] border border-[#262B38] text-xs font-semibold flex items-center justify-center gap-2 hover:border-emerald-400/50"
           >
-            <Hand className="w-4 h-4 text-emerald-600" />
+            <Hand className="w-4 h-4 text-emerald-400" />
             Custom Signs
           </Link>
         </div>
 
-        {/* Language selectors (Default English, shiftable to all 10 major Indian languages) */}
+        {/* Language & Text Size */}
         <div className="space-y-3 pt-1">
           <label className="block">
-            <span className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+            <span className="block text-xs font-semibold text-slate-400 mb-1">
               {dict.inputLanguage}
             </span>
             <select
               value={inputLang}
               onChange={(e) => setLanguages({ inputLang: e.target.value as LanguageCode })}
-              className="w-full min-h-[48px] px-3 pr-8 rounded-2xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-base text-slate-900 dark:text-white appearance-none"
+              className="w-full min-h-[48px] px-3 pr-8 rounded-2xl border border-[#262B38] bg-[#181B23] text-base text-white appearance-none"
             >
               {SUPPORTED_LANGUAGES.map((l) => (
                 <option key={l.code} value={l.code}>
@@ -133,13 +133,13 @@ export function SettingsSheet({
           </label>
 
           <label className="block">
-            <span className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+            <span className="block text-xs font-semibold text-slate-400 mb-1">
               {dict.ttsLanguage}
             </span>
             <select
               value={ttsLang}
               onChange={(e) => setLanguages({ ttsLang: e.target.value as LanguageCode })}
-              className="w-full min-h-[48px] px-3 pr-8 rounded-2xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-base text-slate-900 dark:text-white appearance-none"
+              className="w-full min-h-[48px] px-3 pr-8 rounded-2xl border border-[#262B38] bg-[#181B23] text-base text-white appearance-none"
             >
               {SUPPORTED_LANGUAGES.map((l) => (
                 <option key={l.code} value={l.code}>
@@ -149,82 +149,61 @@ export function SettingsSheet({
             </select>
           </label>
 
-          <label className="block">
-            <span className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
-              {dict.uiLanguage}
-            </span>
-            <select
-              value={uiLang}
-              onChange={(e) => setLanguages({ uiLang: e.target.value as LanguageCode })}
-              className="w-full min-h-[48px] px-3 pr-8 rounded-2xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-base text-slate-900 dark:text-white appearance-none"
-            >
-              {SUPPORTED_LANGUAGES.map((l) => (
-                <option key={l.code} value={l.code}>
-                  {l.name} ({l.nativeName})
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="block">
+              <span className="block text-xs font-semibold text-slate-400 mb-1">
+                {dict.uiLanguage}
+              </span>
+              <select
+                value={uiLang}
+                onChange={(e) => setLanguages({ uiLang: e.target.value as LanguageCode })}
+                className="w-full min-h-[48px] px-3 pr-8 rounded-2xl border border-[#262B38] bg-[#181B23] text-base text-white appearance-none"
+              >
+                {SUPPORTED_LANGUAGES.map((l) => (
+                  <option key={l.code} value={l.code}>
+                    {l.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="block">
+              <span className="block text-xs font-semibold text-slate-400 mb-1">
+                Text size
+              </span>
+              <select
+                value={accessibility.textScale}
+                onChange={(e) =>
+                  updateAccessibility({
+                    textScale: e.target.value as 'normal' | 'large' | 'xlarge',
+                  })
+                }
+                className="w-full min-h-[48px] px-3 pr-8 rounded-2xl border border-[#262B38] bg-[#181B23] text-base text-white appearance-none"
+              >
+                <option value="normal">Normal</option>
+                <option value="large">Large</option>
+                <option value="xlarge">Extra Large</option>
+              </select>
+            </label>
+          </div>
         </div>
 
-        {/* Theme & Text Scale */}
-        <div className="grid grid-cols-2 gap-3">
-          <label className="block">
-            <span className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
-              Theme
-            </span>
-            <select
-              value={accessibility.theme}
-              onChange={(e) => updateAccessibility({ theme: e.target.value as ThemeMode })}
-              className="w-full min-h-[48px] px-3 pr-8 rounded-2xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-base text-slate-900 dark:text-white appearance-none"
-            >
-              <option value="system">System</option>
-              <option value="light">Light</option>
-              <option value="dark">Dark</option>
-            </select>
-          </label>
-
-          <label className="block">
-            <span className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
-              Text size
-            </span>
-            <select
-              value={accessibility.textScale}
-              onChange={(e) =>
-                updateAccessibility({
-                  textScale: e.target.value as 'normal' | 'large' | 'xlarge',
-                })
-              }
-              className="w-full min-h-[48px] px-3 pr-8 rounded-2xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-base text-slate-900 dark:text-white appearance-none"
-            >
-              <option value="normal">Normal</option>
-              <option value="large">Large</option>
-              <option value="xlarge">Extra Large</option>
-            </select>
-          </label>
-        </div>
-
-        {/* Toggles */}
+        {/* Toggles (Always dark high-contrast — no unnecessary Theme/High-contrast toggle) */}
         <div className="space-y-2 pt-1">
-          <label className="min-h-[48px] px-3 rounded-2xl border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-3 cursor-pointer">
-            <span className="text-sm font-medium text-slate-800 dark:text-slate-100 flex items-center gap-2">
-              <Radio className="w-4 h-4 text-indigo-600" />
-              Hands-free voice detection (auto start/stop)
+          <label className="min-h-[48px] px-3 rounded-2xl border border-[#262B38] bg-[#181B23] flex items-center justify-between gap-3 cursor-pointer">
+            <span className="text-sm font-medium text-slate-100 flex items-center gap-2">
+              <Radio className="w-4 h-4 text-sky-400" />
+              Hands-free voice detection
             </span>
             <input
               type="checkbox"
               checked={handsFree}
               onChange={(e) => setHandsFree(e.target.checked)}
-              className="w-5 h-5 accent-indigo-700"
+              className="w-5 h-5 accent-sky-400"
             />
           </label>
 
           {[
-            {
-              label: 'High contrast',
-              checked: accessibility.highContrast,
-              onChange: (v: boolean) => updateAccessibility({ highContrast: v }),
-            },
             {
               label: 'Reduced motion',
               checked: accessibility.reducedMotion,
@@ -249,16 +228,14 @@ export function SettingsSheet({
           ].map((item) => (
             <label
               key={item.label}
-              className="min-h-[48px] px-3 rounded-2xl border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-3 cursor-pointer"
+              className="min-h-[48px] px-3 rounded-2xl border border-[#262B38] bg-[#181B23] flex items-center justify-between gap-3 cursor-pointer"
             >
-              <span className="text-sm font-medium text-slate-800 dark:text-slate-100">
-                {item.label}
-              </span>
+              <span className="text-sm font-medium text-slate-100">{item.label}</span>
               <input
                 type="checkbox"
                 checked={item.checked}
                 onChange={(e) => item.onChange(e.target.checked)}
-                className="w-5 h-5 accent-indigo-700"
+                className="w-5 h-5 accent-sky-400"
               />
             </label>
           ))}
@@ -272,16 +249,16 @@ export function SettingsSheet({
                 onClose();
                 onOpenOnboarding();
               }}
-              className="min-h-[48px] px-3 rounded-2xl border border-slate-200 dark:border-slate-700 text-xs font-bold flex items-center justify-center gap-1.5"
+              className="min-h-[48px] px-3 rounded-2xl bg-[#181B23] border border-[#262B38] text-xs font-bold flex items-center justify-center gap-1.5"
             >
-              <HelpCircle className="w-4 h-4 text-indigo-600" />
+              <HelpCircle className="w-4 h-4 text-sky-400" />
               App Guide
             </button>
           )}
           <Link
             href="/dashboard"
             onClick={onClose}
-            className="min-h-[48px] px-3 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-700 text-indigo-800 dark:text-indigo-200 text-xs font-bold flex items-center justify-center gap-1.5"
+            className="min-h-[48px] px-3 rounded-2xl bg-sky-400/15 border border-sky-400/30 text-sky-300 text-xs font-bold flex items-center justify-center gap-1.5"
           >
             <BarChart3 className="w-4 h-4" />
             Analytics

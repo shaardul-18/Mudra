@@ -21,7 +21,7 @@ export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',
-  themeColor: '#3730A3',
+  themeColor: '#090A0D',
 };
 
 export default function RootLayout({
@@ -30,8 +30,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
-      <body className="antialiased selection:bg-indigo-200 selection:text-indigo-950">
+    <html lang="en" className="dark" suppressHydrationWarning>
+      <body className="antialiased bg-[#090A0D] text-slate-50 selection:bg-sky-500/30 selection:text-white">
         {children}
       </body>
     </html>

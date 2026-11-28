@@ -14,7 +14,7 @@ const SignAvatar3D = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="w-full h-[195px] bg-slate-800 flex items-center justify-center text-xs text-slate-300">
+      <div className="w-full h-[234px] bg-[#0F1117] flex items-center justify-center text-xs text-slate-400">
         Loading 3D signer...
       </div>
     ),
@@ -120,9 +120,9 @@ export function SignAvatar({
   const currentStep = steps[activeStepIdx];
 
   return (
-    <div className="w-full rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#171B21] shadow-sm overflow-hidden">
-      {/* Unobstructed 3D Signer Viewport */}
-      <div className="relative bg-slate-800">
+    <div className="w-full rounded-3xl border border-[#232836] bg-[#12141A] shadow-lg overflow-hidden">
+      {/* Large, Unobstructed 3D Signer Stage */}
+      <div className="relative bg-[#0F1117]">
         <SignAvatar3D
           steps={steps}
           activeStepIdx={activeStepIdx}
@@ -135,51 +135,19 @@ export function SignAvatar({
           compact={compact}
         />
 
-        <div className="absolute top-2.5 left-3 right-3 flex items-center justify-between gap-2 pointer-events-none">
-          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-slate-900/75 text-slate-200 border border-slate-700/60">
-            3D ISL
-          </span>
-          {currentStep && (
-            <span className="px-3 py-0.5 rounded-full text-xs font-bold tracking-wide bg-blue-600 text-white shadow">
-              {currentStep.isFingerspell ? `Spell: ${currentStep.signKey}` : currentStep.signKey}
+        {/* Active Sign Pill (only shown when actively signing) */}
+        {currentStep && (
+          <div className="absolute top-3 right-3 pointer-events-none">
+            <span className="px-3 py-1 rounded-full text-xs font-bold tracking-wide bg-sky-400 text-slate-950 shadow-md">
+              {currentStep.isFingerspell ? `${currentStep.signKey}` : currentStep.signKey}
             </span>
-          )}
-        </div>
+          </div>
+        )}
       </div>
 
-      {/* Gloss chips & Caption placed cleanly BELOW the 3D stage (never overlapping torso) */}
-      {showCaptions && (glossTokens.length > 0 || captionText) && (
-        <div className="px-3.5 py-2.5 border-t border-slate-100 dark:border-slate-800/80 space-y-2 bg-slate-50/70 dark:bg-[#0F172A]">
-          {captionText && (
-            <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 text-center leading-snug">
-              {captionText}
-            </p>
-          )}
-          {glossTokens.length > 0 && (
-            <div className="flex flex-wrap items-center justify-center gap-1.5">
-              {glossTokens.map((tok, idx) => {
-                const isActive = currentStep?.tokenIndex === idx && isPlaying;
-                return (
-                  <span
-                    key={`${tok}-${idx}`}
-                    className={`px-2 py-0.5 rounded-lg text-[11px] font-semibold transition-colors ${
-                      isActive
-                        ? 'bg-indigo-600 text-white'
-                        : 'bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
-                    }`}
-                  >
-                    {tok}
-                  </span>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Minimalist Controls */}
-      <div className="flex items-center justify-between gap-1 px-2 py-1 border-t border-slate-100 dark:border-slate-800/80 bg-white dark:bg-[#111827]">
-        <div className="flex items-center gap-0.5 shrink-0">
+      {/* Sleek Integrated Control Bar (never overlaps the avatar's hands) */}
+      <div className="px-2.5 py-1.5 bg-[#12141A] border-t border-[#1D202A] flex items-center justify-between gap-2">
+        <div className="flex items-center gap-0.5">
           <button
             type="button"
             onClick={() => {
@@ -190,45 +158,46 @@ export function SignAvatar({
             }}
             disabled={steps.length === 0}
             aria-label={dict.repeat}
-            className="min-h-[44px] min-w-[44px] px-2 rounded-xl flex items-center justify-center gap-1 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40"
+            className="min-h-[36px] min-w-[36px] rounded-full flex items-center justify-center text-slate-200 hover:bg-white/10 disabled:opacity-35"
           >
-            <RotateCcw className="w-4 h-4" />
-            <span className="hidden sm:inline">{dict.repeat}</span>
+            <RotateCcw className="w-3.5 h-3.5" />
           </button>
-
           <button
             type="button"
             onClick={() => setIsPlaying((p) => !p)}
             disabled={steps.length === 0}
             aria-label={isPlaying ? dict.pause : dict.play}
-            className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40"
+            className="min-h-[36px] min-w-[36px] rounded-full flex items-center justify-center text-slate-200 hover:bg-white/10 disabled:opacity-35"
           >
-            {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
+            {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
           </button>
-
           <button
             type="button"
             onClick={() => setShowCaptions((c) => !c)}
             aria-label={dict.captions}
             aria-pressed={showCaptions}
-            className={`min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center ${
-              showCaptions ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-400'
+            className={`min-h-[36px] min-w-[36px] rounded-full flex items-center justify-center ${
+              showCaptions ? 'text-sky-400' : 'text-slate-500'
             }`}
           >
-            <Captions className="w-4 h-4" />
+            <Captions className="w-3.5 h-3.5" />
           </button>
         </div>
 
-        <div className="flex items-center gap-0.5 shrink-0" role="group" aria-label={dict.speed}>
+        <div
+          className="flex items-center gap-0.5 rounded-full bg-[#090A0D] border border-[#262B38] p-0.5"
+          role="group"
+          aria-label={dict.speed}
+        >
           {[0.75, 1.0, 1.25].map((spd) => (
             <button
               key={spd}
               type="button"
               onClick={() => setAvatarSpeed(spd)}
-              className={`min-h-[40px] px-2 rounded-xl text-[11px] font-semibold ${
+              className={`min-h-[30px] px-2.5 rounded-full text-[11px] font-bold transition-colors ${
                 Math.abs(avatarSpeed - spd) < 0.05
-                  ? 'bg-blue-600 text-white'
-                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  ? 'bg-sky-400 text-slate-950'
+                  : 'text-slate-300 hover:text-white'
               }`}
             >
               {spd}x
@@ -236,6 +205,36 @@ export function SignAvatar({
           ))}
         </div>
       </div>
+
+      {/* Gloss chips & Caption strip below the 3D viewport */}
+      {showCaptions && (glossTokens.length > 0 || captionText) && (
+        <div className="px-3.5 py-2.5 border-t border-[#222632] space-y-1.5 bg-[#12141A]">
+          {captionText && (
+            <p className="text-sm font-semibold text-white text-center leading-snug">
+              {captionText}
+            </p>
+          )}
+          {glossTokens.length > 0 && (
+            <div className="flex flex-wrap items-center justify-center gap-1.5">
+              {glossTokens.map((tok, idx) => {
+                const isActive = currentStep?.tokenIndex === idx && isPlaying;
+                return (
+                  <span
+                    key={`${tok}-${idx}`}
+                    className={`px-2 py-0.5 rounded-md text-[11px] font-bold tracking-wide transition-colors ${
+                      isActive
+                        ? 'bg-sky-400 text-slate-950'
+                        : 'bg-[#1B1F29] text-slate-300 border border-[#2B3140]'
+                    }`}
+                  >
+                    {tok}
+                  </span>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

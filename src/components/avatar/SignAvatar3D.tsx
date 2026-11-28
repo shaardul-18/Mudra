@@ -127,6 +127,7 @@ function applyHandPose(rig: HandRig, pose: HandPose3D, isRight: boolean) {
   const side = isRight ? 1 : -1;
   rig.wristGroup.position.set(pose.pos[0], pose.pos[1], pose.pos[2]);
   rig.wristGroup.rotation.set(pose.rot[0], pose.rot[1], pose.rot[2]);
+  rig.wristGroup.scale.setScalar(1.18);
 
   const spread = pose.spread ?? 1;
 
@@ -251,14 +252,14 @@ export function SignAvatar3D({
     if (!container) return;
 
     const width = container.clientWidth || 340;
-    const height = compact ? 175 : 195;
+    const height = compact ? 190 : 234;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#1E293B');
+    scene.background = new THREE.Color('#0F1117');
 
-    const camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 20);
-    camera.position.set(0, 0.72, 1.85);
-    camera.lookAt(0, 0.68, 0.1);
+    const camera = new THREE.PerspectiveCamera(35, width / height, 0.1, 20);
+    camera.position.set(0, 0.65, 1.54);
+    camera.lookAt(0, 0.60, 0.08);
 
     let renderer: THREE.WebGLRenderer;
     try {
@@ -276,23 +277,23 @@ export function SignAvatar3D({
     container.appendChild(renderer.domElement);
 
     // Studio Lighting (key + fill + indigo rim so finger depth & palm direction pop)
-    const hemi = new THREE.HemisphereLight('#E0E7FF', '#1E293B', 1.15);
+    const hemi = new THREE.HemisphereLight('#F1F5F9', '#0F172A', 1.2);
     scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight('#FFFFFF', 1.65);
+    const keyLight = new THREE.DirectionalLight('#FFFBEB', 1.7);
     keyLight.position.set(1.2, 1.8, 2.2);
     keyLight.castShadow = true;
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight('#818CF8', 0.85);
+    const rimLight = new THREE.DirectionalLight('#38BDF8', 1.0);
     rimLight.position.set(-1.5, 1.2, -1.2);
     scene.add(rimLight);
 
-    // Materials — clean slate-blue outfit & warm studio lighting
-    const skinMat = new THREE.MeshStandardMaterial({ color: '#E8B89A', roughness: 0.55 });
-    const shirtMat = new THREE.MeshStandardMaterial({ color: '#1D4ED8', roughness: 0.72 });
-    const sleeveMat = new THREE.MeshStandardMaterial({ color: '#2563EB', roughness: 0.7 });
-    const hairMat = new THREE.MeshStandardMaterial({ color: '#0F172A', roughness: 0.8 });
+    // Materials — high-contrast matte charcoal-slate tunic so skin & hands pop cleanly
+    const skinMat = new THREE.MeshStandardMaterial({ color: '#E9B99B', roughness: 0.52 });
+    const shirtMat = new THREE.MeshStandardMaterial({ color: '#1E293B', roughness: 0.78 });
+    const sleeveMat = new THREE.MeshStandardMaterial({ color: '#273549', roughness: 0.74 });
+    const hairMat = new THREE.MeshStandardMaterial({ color: '#090A0D', roughness: 0.85 });
     const darkMat = new THREE.MeshStandardMaterial({ color: '#0F172A', roughness: 0.4 });
     const whiteMat = new THREE.MeshStandardMaterial({ color: '#FFFFFF', roughness: 0.3 });
     const lipMat = new THREE.MeshStandardMaterial({ color: '#B4695A', roughness: 0.6 });
@@ -402,7 +403,7 @@ export function SignAvatar3D({
     const handleResize = () => {
       if (!container) return;
       const w = container.clientWidth || 320;
-      const h = compact ? 175 : 195;
+      const h = compact ? 205 : 270;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h, false);
@@ -516,9 +517,9 @@ export function SignAvatar3D({
       );
 
       // Orbit camera cleanly around character chest
-      const camDist = 1.85;
+      const camDist = 1.5;
       camera.position.set(Math.sin(camYaw) * camDist, 0.72, Math.cos(camYaw) * camDist);
-      camera.lookAt(0, 0.68, 0.1);
+      camera.lookAt(0, 0.67, 0.08);
 
       renderer.render(scene, camera);
       rafId = requestAnimationFrame(animate);
@@ -541,7 +542,7 @@ export function SignAvatar3D({
       ref={containerRef}
       aria-label="3D Indian Sign Language Avatar"
       className="w-full max-w-full overflow-hidden flex items-center justify-center cursor-grab active:cursor-grabbing select-none"
-      style={{ height: compact ? 175 : 195 }}
+      style={{ height: compact ? 205 : 270 }}
     />
   );
 }
