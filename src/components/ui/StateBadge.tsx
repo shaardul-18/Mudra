@@ -16,27 +16,32 @@ export function StateBadge({ state }: { state: ConversationState }) {
   > = {
     idle: {
       label: dict.states.idle,
-      classes: 'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700',
-      icon: <CheckCircle2 className="w-3.5 h-3.5" />,
+      classes:
+        'bg-white text-slate-700 border-slate-200 dark:bg-[#171B21] dark:text-slate-200 dark:border-slate-700',
+      icon: <CheckCircle2 className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />,
     },
     listening: {
       label: dict.states.listening,
-      classes: 'bg-indigo-100 text-indigo-800 border-indigo-300 dark:bg-indigo-950 dark:text-indigo-200 dark:border-indigo-700',
-      icon: <Mic className="w-3.5 h-3.5 animate-pulse" />,
+      classes:
+        'bg-rose-50 text-rose-700 border-rose-300 dark:bg-rose-950/60 dark:text-rose-200 dark:border-rose-800',
+      icon: <Mic className="w-3.5 h-3.5" />,
     },
     thinking: {
       label: dict.states.thinking,
-      classes: 'bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-950 dark:text-amber-200 dark:border-amber-700',
+      classes:
+        'bg-amber-50 text-amber-800 border-amber-300 dark:bg-amber-950/60 dark:text-amber-200 dark:border-amber-800',
       icon: <Loader2 className="w-3.5 h-3.5 animate-spin" />,
     },
     signing: {
       label: dict.states.signing,
-      classes: 'bg-emerald-100 text-emerald-900 border-emerald-300 dark:bg-emerald-950 dark:text-emerald-200 dark:border-emerald-700',
+      classes:
+        'bg-blue-50 text-blue-800 border-blue-200 dark:bg-blue-950/60 dark:text-blue-200 dark:border-blue-800',
       icon: <Hand className="w-3.5 h-3.5" />,
     },
     speaking: {
       label: dict.states.speaking,
-      classes: 'bg-sky-100 text-sky-900 border-sky-300 dark:bg-sky-950 dark:text-sky-200 dark:border-sky-700',
+      classes:
+        'bg-teal-50 text-teal-800 border-teal-200 dark:bg-teal-950/60 dark:text-teal-200 dark:border-teal-800',
       icon: <Volume2 className="w-3.5 h-3.5" />,
     },
   };

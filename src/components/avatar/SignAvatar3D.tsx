@@ -250,11 +250,11 @@ export function SignAvatar3D({
     const container = containerRef.current;
     if (!container) return;
 
-    const width = container.clientWidth || 360;
-    const height = compact ? 210 : 250;
+    const width = container.clientWidth || 340;
+    const height = compact ? 175 : 195;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#111827');
+    scene.background = new THREE.Color('#1E293B');
 
     const camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 20);
     camera.position.set(0, 0.72, 1.85);
@@ -288,11 +288,11 @@ export function SignAvatar3D({
     rimLight.position.set(-1.5, 1.2, -1.2);
     scene.add(rimLight);
 
-    // Materials
+    // Materials — clean slate-blue outfit & warm studio lighting
     const skinMat = new THREE.MeshStandardMaterial({ color: '#E8B89A', roughness: 0.55 });
-    const shirtMat = new THREE.MeshStandardMaterial({ color: '#312E81', roughness: 0.72 });
-    const sleeveMat = new THREE.MeshStandardMaterial({ color: '#3730A3', roughness: 0.7 });
-    const hairMat = new THREE.MeshStandardMaterial({ color: '#1E1B4B', roughness: 0.8 });
+    const shirtMat = new THREE.MeshStandardMaterial({ color: '#1D4ED8', roughness: 0.72 });
+    const sleeveMat = new THREE.MeshStandardMaterial({ color: '#2563EB', roughness: 0.7 });
+    const hairMat = new THREE.MeshStandardMaterial({ color: '#0F172A', roughness: 0.8 });
     const darkMat = new THREE.MeshStandardMaterial({ color: '#0F172A', roughness: 0.4 });
     const whiteMat = new THREE.MeshStandardMaterial({ color: '#FFFFFF', roughness: 0.3 });
     const lipMat = new THREE.MeshStandardMaterial({ color: '#B4695A', roughness: 0.6 });
@@ -402,7 +402,7 @@ export function SignAvatar3D({
     const handleResize = () => {
       if (!container) return;
       const w = container.clientWidth || 320;
-      const h = compact ? 210 : 240;
+      const h = compact ? 175 : 195;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h, false);
@@ -541,7 +541,7 @@ export function SignAvatar3D({
       ref={containerRef}
       aria-label="3D Indian Sign Language Avatar"
       className="w-full max-w-full overflow-hidden flex items-center justify-center cursor-grab active:cursor-grabbing select-none"
-      style={{ height: compact ? 210 : 240 }}
+      style={{ height: compact ? 175 : 195 }}
     />
   );
 }

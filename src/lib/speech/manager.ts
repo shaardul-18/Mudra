@@ -17,7 +17,6 @@ export class SpeechManager {
 
   private activeProvider: SpeechProvider = this.typed;
   private preferredEngine: PreferredVoiceEngine = 'auto';
-  private webSpeechFailedOnce = false;
 
   get activeProviderId(): ProviderId {
     return this.activeProvider.id;
@@ -33,7 +32,6 @@ export class SpeechManager {
 
   setVoiceEngineMode(mode: PreferredVoiceEngine): void {
     this.preferredEngine = mode;
-    if (mode === 'browser') this.webSpeechFailedOnce = false;
   }
 
   async resolveBestProvider(): Promise<SpeechProvider> {
@@ -41,11 +39,9 @@ export class SpeechManager {
       this.activeProvider = this.wispr;
       return this.wispr;
     }
-    if (this.preferredEngine === 'whisper' || (this.preferredEngine === 'auto' && this.webSpeechFailedOnce)) {
-      if (await this.localWhisper.isAvailable()) {
-        this.activeProvider = this.localWhisper;
-        return this.localWhisper;
-      }
+    if (this.preferredEngine === 'whisper' && (await this.localWhisper.isAvailable())) {
+      this.activeProvider = this.localWhisper;
+      return this.localWhisper;
     }
     if (await this.webspeech.isAvailable()) {
       this.activeProvider = this.webspeech;
@@ -59,6 +55,9 @@ export class SpeechManager {
     return this.typed;
   }
 
+  /**
+   * Starts speech capture deterministically on a single selected provider (no async racing or mid-click flicker).
+   */
   async startListening(
     lang: LanguageCode,
     handlers: {
@@ -69,58 +68,18 @@ export class SpeechManager {
       onLevel?: (rms: number) => void;
     }
   ): Promise<ProviderId> {
-    const preferWhisper =
-      this.preferredEngine === 'whisper' ||
-      (this.preferredEngine === 'auto' && this.webSpeechFailedOnce);
-
-    // IMPORTANT: Never open a concurrent getUserMedia stream when WebSpeech runs,
-    // because Windows laptop audio drivers lock the mic if both run simultaneously.
-    const candidates: SpeechProvider[] = preferWhisper
-      ? [this.wispr, this.localWhisper, this.webspeech, this.typed]
-      : [this.wispr, this.webspeech, this.localWhisper, this.typed];
+    const candidates: SpeechProvider[] =
+      this.preferredEngine === 'whisper'
+        ? [this.wispr, this.localWhisper, this.webspeech, this.typed]
+        : [this.wispr, this.webspeech, this.localWhisper, this.typed];
 
     for (const candidate of candidates) {
       const ok = await candidate.isAvailable();
       if (!ok) continue;
 
-      let gotAnySpeech = false;
-      candidate.onPartial = (ev) => {
-        gotAnySpeech = true;
-        handlers.onPartial(ev);
-      };
-      candidate.onFinal = (ev) => {
-        gotAnySpeech = true;
-        handlers.onFinal(ev);
-      };
-      candidate.onError = (err) => {
-        if (
-          candidate === this.webspeech &&
-          !gotAnySpeech &&
-          (err.code === 'network' || err.code === 'unavailable' || err.code === 'no-speech')
-        ) {
-          // Remember that browser WebSpeech failed on this device so next tap uses LocalWhisper directly
-          this.webSpeechFailedOnce = true;
-          void this.localWhisper.isAvailable().then((whisperOk) => {
-            if (whisperOk && (err.code === 'network' || err.code === 'unavailable')) {
-              this.localWhisper.onLevel = handlers.onLevel ?? null;
-              this.localWhisper.onPartial = handlers.onPartial;
-              this.localWhisper.onFinal = handlers.onFinal;
-              this.localWhisper.onError = handlers.onError;
-              this.activeProvider = this.localWhisper;
-              handlers.onProviderSelected('webspeech', this.localWhisper.label);
-              void this.localWhisper.start(lang).catch(() => handlers.onError(err));
-            } else {
-              handlers.onError({
-                code: err.code,
-                message:
-                  'Browser speech heard nothing — switched to Mic Recorder (Whisper). Tap Speak again.',
-              });
-            }
-          });
-          return;
-        }
-        handlers.onError(err);
-      };
+      candidate.onPartial = handlers.onPartial;
+      candidate.onFinal = handlers.onFinal;
+      candidate.onError = handlers.onError;
 
       try {
         this.activeProvider = candidate;

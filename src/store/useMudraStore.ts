@@ -87,7 +87,7 @@ export const useMudraStore = create<MudraState>((set, get) => ({
   onboardingCompleted: true,
   pendingEdit: null,
   accessibility: {
-    theme: 'system',
+    theme: 'light',
     highContrast: false,
     textScale: 'normal',
     reducedMotion: false,

@@ -14,7 +14,7 @@ const SignAvatar3D = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="w-full h-[250px] bg-[#111827] flex items-center justify-center text-xs text-slate-400">
+      <div className="w-full h-[195px] bg-slate-800 flex items-center justify-center text-xs text-slate-300">
         Loading 3D signer...
       </div>
     ),
@@ -120,9 +120,9 @@ export function SignAvatar({
   const currentStep = steps[activeStepIdx];
 
   return (
-    <div className="w-full rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] shadow-sm overflow-hidden">
+    <div className="w-full rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#171B21] shadow-sm overflow-hidden">
       {/* Unobstructed 3D Signer Viewport */}
-      <div className="relative bg-[#111827]">
+      <div className="relative bg-slate-800">
         <SignAvatar3D
           steps={steps}
           activeStepIdx={activeStepIdx}
@@ -136,11 +136,11 @@ export function SignAvatar({
         />
 
         <div className="absolute top-2.5 left-3 right-3 flex items-center justify-between gap-2 pointer-events-none">
-          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-slate-900/80 text-slate-300 border border-slate-700/60">
+          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-slate-900/75 text-slate-200 border border-slate-700/60">
             3D ISL
           </span>
           {currentStep && (
-            <span className="px-3 py-0.5 rounded-full text-xs font-bold tracking-wide bg-indigo-600 text-white shadow">
+            <span className="px-3 py-0.5 rounded-full text-xs font-bold tracking-wide bg-blue-600 text-white shadow">
               {currentStep.isFingerspell ? `Spell: ${currentStep.signKey}` : currentStep.signKey}
             </span>
           )}
@@ -227,7 +227,7 @@ export function SignAvatar({
               onClick={() => setAvatarSpeed(spd)}
               className={`min-h-[40px] px-2 rounded-xl text-[11px] font-semibold ${
                 Math.abs(avatarSpeed - spd) < 0.05
-                  ? 'bg-indigo-600 text-white'
+                  ? 'bg-blue-600 text-white'
                   : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
               }`}
             >

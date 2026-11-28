@@ -179,15 +179,15 @@ export default function JoinRoomPage() {
   };
 
   return (
-    <div className="min-h-dvh bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col">
+    <div className="min-h-dvh bg-[#F6F7F9] dark:bg-[#121417] text-slate-900 dark:text-slate-100 flex flex-col">
       <audio ref={remoteAudioRef} autoPlay className="hidden" />
 
-      <header className="sticky top-0 z-20 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200 dark:border-slate-800 px-3 py-2 pt-[calc(0.5rem+env(safe-area-inset-top))]">
+      <header className="sticky top-0 z-20 bg-white/95 dark:bg-[#171B21]/95 backdrop-blur border-b border-slate-200 dark:border-slate-800 px-3 py-2 pt-[calc(0.5rem+env(safe-area-inset-top))]">
         <div className="max-w-4xl mx-auto flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-2">
             <Link
               href="/"
-              className="min-h-[48px] px-3 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center gap-1 text-xs font-bold"
+              className="min-h-[44px] px-3 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center gap-1 text-xs font-bold"
             >
               <ArrowLeft className="w-4 h-4" />
               Leave
@@ -196,11 +196,11 @@ export default function JoinRoomPage() {
               <h1 className="text-sm font-extrabold">Room {roomCode}</h1>
               <p className="text-[11px] text-slate-500 flex items-center gap-1">
                 {connState === 'connected' ? (
-                  <Wifi className="w-3 h-3 text-emerald-600" />
+                  <Wifi className="w-3 h-3 text-teal-600" />
                 ) : (
                   <WifiOff className="w-3 h-3 text-amber-500" />
                 )}
-                {connState} · {transportMode === 'supabase' ? 'Supabase Realtime' : 'Local BroadcastChannel'}
+                {connState} · {transportMode === 'supabase' ? 'Supabase' : 'Local Room'}
               </p>
             </div>
           </div>
@@ -209,9 +209,9 @@ export default function JoinRoomPage() {
             <button
               type="button"
               onClick={() => setRole((r) => (r === 'hearing' ? 'deaf' : 'hearing'))}
-              className="min-h-[48px] px-3 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-700 text-xs font-bold text-indigo-800 dark:text-indigo-200"
+              className="min-h-[44px] px-3 rounded-xl bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800 text-xs font-bold text-blue-700 dark:text-blue-200"
             >
-              Role: {role === 'hearing' ? 'Hearing' : 'Deaf (ISL)'}
+              {role === 'hearing' ? 'Hearing' : 'Deaf (ISL)'}
             </button>
             <button
               type="button"
@@ -220,39 +220,38 @@ export default function JoinRoomPage() {
                 setCopied(true);
                 setTimeout(() => setCopied(false), 1800);
               }}
-              className="min-h-[48px] px-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold flex items-center gap-1"
+              className="min-h-[44px] px-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold flex items-center gap-1"
             >
               <Copy className="w-3.5 h-3.5" />
-              {copied ? 'Copied!' : 'Copy link'}
+              {copied ? 'Copied' : 'Copy link'}
             </button>
           </div>
         </div>
       </header>
 
-      {/* Landscape-friendly 2-column layout on wider screens, portrait stacked on 360px */}
       <main className="flex-1 max-w-4xl w-full mx-auto p-3 grid grid-cols-1 md:grid-cols-2 gap-3">
         <div className="space-y-3">
           <SignAvatar
+            compact
             glossTokens={activeGloss}
             captionText={roomMessages[roomMessages.length - 1]?.normalizedText}
           />
 
-          {/* Explicit Landmark Consent + Optional PeerJS Audio Toggles */}
-          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 space-y-2 text-xs">
-            <label className="min-h-[48px] flex items-center justify-between gap-2 cursor-pointer">
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#171B21] p-3 space-y-2 text-xs">
+            <label className="min-h-[44px] flex items-center justify-between gap-2 cursor-pointer">
               <span className="flex items-center gap-2 font-medium">
-                <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+                <ShieldCheck className="w-4 h-4 text-teal-600 shrink-0" />
                 Share anonymized sign landmarks (never raw video)
               </span>
               <input
                 type="checkbox"
                 checked={consentLandmarks}
                 onChange={(e) => setConsentLandmarks(e.target.checked)}
-                className="w-5 h-5 accent-emerald-600"
+                className="w-5 h-5 accent-teal-600"
               />
             </label>
 
-            <label className="min-h-[48px] flex items-center justify-between gap-2 cursor-pointer">
+            <label className="min-h-[44px] flex items-center justify-between gap-2 cursor-pointer">
               <span className="font-medium">
                 Optional PeerJS call audio {lowBandwidth ? '(disabled in low-bandwidth)' : ''}
               </span>
@@ -261,7 +260,7 @@ export default function JoinRoomPage() {
                 disabled={lowBandwidth}
                 checked={enablePeerAudio && !lowBandwidth}
                 onChange={(e) => setEnablePeerAudio(e.target.checked)}
-                className="w-5 h-5 accent-indigo-700"
+                className="w-5 h-5 accent-blue-600"
               />
             </label>
           </div>
@@ -289,12 +288,12 @@ export default function JoinRoomPage() {
                 value={typedText}
                 onChange={(e) => setTypedText(e.target.value)}
                 placeholder="Send message to room..."
-                className="flex-1 min-h-[48px] px-3 rounded-2xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-base"
+                className="flex-1 min-h-[44px] px-3 rounded-2xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#171B21] text-base"
               />
               <button
                 type="submit"
                 aria-label="Send"
-                className="min-h-[48px] min-w-[48px] px-4 rounded-2xl bg-indigo-700 text-white font-bold flex items-center justify-center"
+                className="min-h-[44px] min-w-[44px] px-4 rounded-2xl bg-blue-600 text-white font-bold flex items-center justify-center"
               >
                 <Send className="w-5 h-5" />
               </button>
@@ -304,25 +303,25 @@ export default function JoinRoomPage() {
               <button
                 type="button"
                 onClick={() => void toggleMic()}
-                className={`min-h-[54px] rounded-2xl font-bold text-sm flex items-center justify-center gap-2 ${
-                  isListening ? 'bg-rose-600 text-white' : 'bg-indigo-700 text-white'
+                className={`min-h-[52px] rounded-2xl font-bold text-sm flex items-center justify-center gap-2 ${
+                  isListening ? 'bg-rose-600 text-white' : 'bg-blue-600 text-white'
                 }`}
               >
                 {isListening ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
-                {isListening ? 'Stop Mic' : 'Speak'}
+                {isListening ? 'Stop' : 'Speak'}
               </button>
               <button
                 type="button"
                 onClick={() => setCameraOpen(true)}
-                className="min-h-[54px] rounded-2xl bg-emerald-700 text-white font-bold text-sm flex items-center justify-center gap-2"
+                className="min-h-[52px] rounded-2xl bg-teal-700 text-white font-bold text-sm flex items-center justify-center gap-2"
               >
                 <Camera className="w-5 h-5" />
-                Sign Camera
+                Sign
               </button>
             </div>
             <Link
               href="/"
-              className="min-h-[48px] w-full rounded-xl border border-rose-300 dark:border-rose-800 text-rose-600 dark:text-rose-400 text-xs font-bold flex items-center justify-center gap-1.5"
+              className="min-h-[44px] w-full rounded-xl border border-rose-300 dark:border-rose-800 text-rose-600 dark:text-rose-400 text-xs font-bold flex items-center justify-center gap-1.5"
             >
               <PhoneOff className="w-4 h-4" />
               End Call

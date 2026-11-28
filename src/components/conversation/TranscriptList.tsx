@@ -33,15 +33,15 @@ export function TranscriptList({
 
   if (messages.length === 0) {
     return (
-      <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 px-4 py-5 text-center text-sm text-slate-500 dark:text-slate-400">
-        Tap <span className="font-semibold text-indigo-700 dark:text-indigo-300">Speak</span> or{' '}
-        <span className="font-semibold text-emerald-700 dark:text-emerald-300">Sign</span> below to start a conversation.
-      </div>
+      <p className="text-center text-xs text-slate-500 dark:text-slate-400 py-1">
+        Tap <span className="font-semibold text-blue-600 dark:text-blue-400">Speak</span> or{' '}
+        <span className="font-semibold text-teal-700 dark:text-teal-400">Sign</span> below to start.
+      </p>
     );
   }
 
   return (
-    <div className="space-y-2.5 max-h-[260px] overflow-y-auto px-0.5" aria-live="polite">
+    <div className="space-y-2" aria-live="polite">
       {messages.map((msg) => {
         const isHearing = msg.speaker === 'hearing';
         return (
@@ -50,23 +50,23 @@ export function TranscriptList({
             className={`flex flex-col ${isHearing ? 'items-end' : 'items-start'}`}
           >
             <div
-              className={`max-w-[90%] rounded-3xl px-4 py-3 shadow-sm border ${
+              className={`max-w-[90%] rounded-3xl px-4 py-2.5 shadow-sm border ${
                 isHearing
-                  ? 'bg-indigo-700 text-white border-indigo-700 rounded-br-md'
-                  : 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border-slate-200 dark:border-slate-800 rounded-bl-md'
+                  ? 'bg-blue-600 text-white border-blue-600 rounded-br-md'
+                  : 'bg-white dark:bg-[#171B21] text-slate-900 dark:text-slate-100 border-slate-200 dark:border-slate-800 rounded-bl-md'
               }`}
             >
-              <div className="flex items-center justify-between gap-3 mb-1">
+              <div className="flex items-center justify-between gap-3 mb-0.5">
                 <span
                   className={`text-[11px] font-semibold tracking-wide ${
-                    isHearing ? 'text-indigo-100' : 'text-emerald-700 dark:text-emerald-400'
+                    isHearing ? 'text-blue-100' : 'text-teal-700 dark:text-teal-400'
                   }`}
                 >
                   {isHearing ? 'Hearing' : 'Deaf (ISL)'}
                 </span>
                 <span
                   className={`text-[11px] ${
-                    isHearing ? 'text-indigo-200' : 'text-slate-400'
+                    isHearing ? 'text-blue-200' : 'text-slate-400'
                   }`}
                 >
                   {Math.round(msg.confidence * 100)}%
@@ -80,21 +80,21 @@ export function TranscriptList({
               {msg.glossTokens.length > 0 && (
                 <p
                   className={`mt-1 text-[11px] font-mono ${
-                    isHearing ? 'text-indigo-200' : 'text-indigo-600 dark:text-indigo-300'
+                    isHearing ? 'text-blue-100' : 'text-blue-600 dark:text-blue-300'
                   }`}
                 >
                   {msg.glossTokens.join(' ')}
                 </p>
               )}
 
-              <div className="mt-2 flex items-center gap-1 pt-1 border-t border-white/15 dark:border-slate-800">
+              <div className="mt-1.5 flex items-center gap-1 pt-1 border-t border-white/15 dark:border-slate-800">
                 <button
                   type="button"
                   onClick={() => onReplaySign(msg)}
                   aria-label="Replay sign"
-                  className={`min-h-[48px] min-w-[48px] px-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1 ${
+                  className={`min-h-[44px] min-w-[44px] px-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1 ${
                     isHearing
-                      ? 'hover:bg-indigo-600 text-white'
+                      ? 'hover:bg-blue-500 text-white'
                       : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200'
                   }`}
                 >
@@ -105,9 +105,9 @@ export function TranscriptList({
                   type="button"
                   onClick={() => onSpeakMessage(msg)}
                   aria-label="Speak aloud"
-                  className={`min-h-[48px] min-w-[48px] px-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1 ${
+                  className={`min-h-[44px] min-w-[44px] px-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1 ${
                     isHearing
-                      ? 'hover:bg-indigo-600 text-white'
+                      ? 'hover:bg-blue-500 text-white'
                       : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200'
                   }`}
                 >
@@ -118,9 +118,9 @@ export function TranscriptList({
                   type="button"
                   onClick={() => onDidntUnderstand(msg)}
                   aria-label={dict.didntUnderstand}
-                  className={`min-h-[48px] min-w-[48px] rounded-xl flex items-center justify-center ${
+                  className={`min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center ${
                     isHearing
-                      ? 'hover:bg-indigo-600 text-amber-200'
+                      ? 'hover:bg-blue-500 text-amber-200'
                       : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-amber-600'
                   }`}
                 >
@@ -131,9 +131,9 @@ export function TranscriptList({
                     type="button"
                     onClick={() => onReportMessage(msg)}
                     aria-label="Report wrong translation"
-                    className={`min-h-[48px] min-w-[48px] rounded-xl flex items-center justify-center ${
+                    className={`min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center ${
                       isHearing
-                        ? 'hover:bg-indigo-600 text-indigo-200'
+                        ? 'hover:bg-blue-500 text-blue-200'
                         : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400'
                     }`}
                   >
