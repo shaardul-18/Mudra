@@ -17,7 +17,7 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { RoomTransport, type RoomConnectionState } from '@/lib/transport/roomTransport';
-import { PeerCallHelper } from '@/lib/transport/peerAudio';
+import { isPeerServerConfigured, PeerCallHelper } from '@/lib/transport/peerAudio';
 import { SignAvatar } from '@/components/avatar/SignAvatar';
 import { TranscriptList } from '@/components/conversation/TranscriptList';
 import { useMudraStore } from '@/store/useMudraStore';
@@ -49,6 +49,9 @@ export default function JoinRoomPage() {
   const [cameraOpen, setCameraOpen] = useState(false);
   const [consentLandmarks, setConsentLandmarks] = useState(false);
   const [enablePeerAudio, setEnablePeerAudio] = useState(false);
+  const [peerNotice, setPeerNotice] = useState<string | null>(() =>
+    isPeerServerConfigured() ? null : 'PeerJS server key not set · Local sync'
+  );
   const [copied, setCopied] = useState(false);
 
   const transportRef = useRef<RoomTransport | null>(null);
@@ -115,6 +118,9 @@ export default function JoinRoomPage() {
           remoteAudioRef.current.srcObject = stream;
           remoteAudioRef.current.play().catch(() => undefined);
         }
+      },
+      onError: (msg) => {
+        setPeerNotice(msg);
       },
     });
 
@@ -200,7 +206,10 @@ export default function JoinRoomPage() {
                 ) : (
                   <WifiOff className="w-3 h-3 text-amber-400" />
                 )}
-                {connState} · {transportMode === 'supabase' ? 'Supabase' : 'Local Room'}
+                {connState} ·{' '}
+                {transportMode === 'supabase'
+                  ? 'Supabase'
+                  : 'Supabase key not set · Local room'}
               </p>
             </div>
           </div>
@@ -253,7 +262,13 @@ export default function JoinRoomPage() {
 
             <label className="min-h-[44px] flex items-center justify-between gap-2 cursor-pointer">
               <span className="font-medium">
-                Optional PeerJS call audio {lowBandwidth ? '(disabled in low-bandwidth)' : ''}
+                Optional PeerJS call audio{' '}
+                {lowBandwidth ? '(disabled in low-bandwidth)' : ''}
+                {!isPeerServerConfigured() && (
+                  <span className="block text-[11px] text-amber-300">
+                    {peerNotice || 'PeerJS server key not set · Local sync'}
+                  </span>
+                )}
               </span>
               <input
                 type="checkbox"

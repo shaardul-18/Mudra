@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, Download, FileText, RefreshCw, Search, Trash2 } from 'lucide-react';
 import { db, type ConversationRecord } from '@/lib/db/dexie';
+import { isSupabaseConfigured } from '@/lib/db/supabase';
 import { syncLocalDataToSupabase } from '@/lib/db/sync';
 import { buildTranscriptPdfBlob, downloadBlob, formatConversationAsText } from '@/lib/utils/export';
 import type { TranscriptMessage } from '@/types';
@@ -16,7 +17,11 @@ interface ConversationWithMessages {
 export default function HistoryPage() {
   const [items, setItems] = useState<ConversationWithMessages[]>([]);
   const [query, setQuery] = useState('');
-  const [syncNote, setSyncNote] = useState<string>('Stored locally (IndexedDB)');
+  const [syncNote, setSyncNote] = useState<string>(() =>
+    isSupabaseConfigured()
+      ? 'Supabase ready · Sync available'
+      : 'Supabase key not set · Running in local IndexedDB mode'
+  );
 
   const loadHistory = useCallback(async () => {
     if (!db) return;
@@ -60,7 +65,7 @@ export default function HistoryPage() {
     setSyncNote(
       res.mode === 'supabase'
         ? `Synced ${res.syncedCount} items to Supabase`
-        : 'Offline / zero-key mode — kept safely in IndexedDB'
+        : 'Supabase key not set or offline — kept safely in IndexedDB'
     );
   };
 

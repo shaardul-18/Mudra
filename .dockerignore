@@ -1,0 +1,16 @@
+node_modules
+.next
+out
+.git
+.env
+.env*.local
+npm-debug.log*
+tsconfig.tsbuildinfo
+public/sw.js
+public/sw.js.map
+public/swe-worker-*.js
+android
+ios
+__pycache__
+*.pyc
+.venv

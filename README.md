@@ -38,6 +38,16 @@ flowchart LR
 
 ## Quick Start (Zero API Keys Required)
 
+### Option A: Docker Compose (Recommended — Zero `.env` Required)
+
+```bash
+docker compose up --build
+```
+
+Wait for the healthcheck (`/api/health`) and open `http://localhost:3000`. No `.env` file or cloud keys are needed; all MediaPipe WASM/models, ONNX runtime WASM, ISL sign JSON data, and system fonts are bundled in `/public` and the image.
+
+### Option B: Local Node.js
+
 ```bash
 npm install
 npm run dev
@@ -45,11 +55,13 @@ npm run dev
 
 Open `http://localhost:3000` in a mobile viewport (`360x800` or `412x915`).
 
-With zero `.env` keys set:
-- **Speech Input:** Automatically falls through from `WisprFlowProvider` -> `WebSpeechProvider` -> `TypedProvider` (100% offline).
-- **Hinglish & Glossing:** Runs deterministic offline rules (`src/lib/nlp/hinglish.ts`, `src/lib/gloss/rules.ts`).
-- **Avatar & Recognition:** Uses ~65 bundled ISL demo glosses (`/public/signs/isl/*.json`), procedural A–Z / 0–9 fingerspelling, and `KNNRecognizer` on-device.
-- **Rooms & Persistence:** Uses Dexie (`IndexedDB`) + `BroadcastChannel` for multi-tab Call Mode testing.
+> **Important — Same-Origin HTTPS Requirement:** Browser camera (`getUserMedia`) and microphone access work on `http://localhost` (or `127.0.0.1`), **but any deployed domain or LAN IP URL requires HTTPS** (same-origin TLS) for camera, mic, Web Speech API, and PWA service workers to work.
+
+With zero `.env` keys set (every optional integration displays a **"Key not set"** badge and falls back locally):
+- **Speech Input:** Falls back cleanly from `WisprFlowProvider` -> `WebSpeechProvider` -> `LocalWhisperProvider` -> `TypedProvider`.
+- **Hinglish & Glossing:** Uses deterministic offline rules (`src/lib/nlp/hinglish.ts`, `src/lib/gloss/rules.ts`) when `GEMINI_API_KEY` is unset.
+- **Avatar & Recognition:** Uses bundled ISL sign keyframes (`/public/signs/isl/*.json`), procedural A–Z / 0–9 fingerspelling, local MediaPipe WASM + models (`/public/mediapipe/`), and bundled ONNX runtime WASM (`/public/onnx/`) + MLP weights (`/public/models/isl-mlp.json`).
+- **Rooms & Persistence:** Uses Dexie (`IndexedDB`) + `BroadcastChannel` for multi-tab Call Mode testing when Supabase or PeerJS keys are unset.
 
 ---
 

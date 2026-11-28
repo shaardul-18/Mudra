@@ -52,6 +52,9 @@ export class OnnxRecognizer implements Recognizer {
 
       this.labels = (await labelsRes.json()) as string[];
       const ort = await import('onnxruntime-web');
+      if (ort.env?.wasm) {
+        ort.env.wasm.wasmPaths = '/onnx/';
+      }
       this.ortModule = ort;
       this.session = (await ort.InferenceSession.create(`/models/${packId}.onnx`, {
         executionProviders: ['wasm'],

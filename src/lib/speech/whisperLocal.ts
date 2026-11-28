@@ -30,6 +30,14 @@ async function getWhisperPipeline(onStatus?: (msg: string) => void): Promise<Asr
       onStatus?.('Loading on-device Whisper speech model (first time only)...');
       const { pipeline, env } = await import('@huggingface/transformers');
       env.allowLocalModels = false;
+      const wasmEnv = (
+        env as unknown as {
+          backends?: { onnx?: { wasm?: { wasmPaths?: string } } };
+        }
+      ).backends?.onnx?.wasm;
+      if (wasmEnv) {
+        wasmEnv.wasmPaths = '/onnx/';
+      }
       const asr = await pipeline('automatic-speech-recognition', 'Xenova/whisper-tiny', {
         dtype: 'q8',
         progress_callback: (info: { status?: string; progress?: number }) => {

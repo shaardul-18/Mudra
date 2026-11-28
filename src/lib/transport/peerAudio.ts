@@ -1,9 +1,13 @@
 import type { LandmarkFrame } from '@/types';
 
+export function isPeerServerConfigured(): boolean {
+  return Boolean(process.env.NEXT_PUBLIC_PEERJS_HOST);
+}
+
 /**
  * Optional PeerJS WebRTC audio + landmark data channel helper.
- * Lazy-loads `peerjs` only when user enables live WebRTC call audio/landmarks.
- * Never transmits raw video.
+ * Lazy-loads `peerjs` only when user enables live WebRTC call audio/landmarks
+ * and a PeerJS server host is configured. Never transmits raw video.
  */
 export class PeerCallHelper {
   private peer: {
@@ -27,14 +31,19 @@ export class PeerCallHelper {
     }
   ): Promise<void> {
     try {
-      const { default: Peer } = await import('peerjs');
       const host = process.env.NEXT_PUBLIC_PEERJS_HOST || undefined;
+      if (!host) {
+        options.onError?.('PeerJS server key not set; using local room transcript sync.');
+        return;
+      }
+
+      const { default: Peer } = await import('peerjs');
       const port = process.env.NEXT_PUBLIC_PEERJS_PORT
         ? Number(process.env.NEXT_PUBLIC_PEERJS_PORT)
         : undefined;
       const path = process.env.NEXT_PUBLIC_PEERJS_PATH || undefined;
 
-      const peer = new Peer(peerId, host ? { host, port, path } : undefined) as unknown as NonNullable<
+      const peer = new Peer(peerId, { host, port, path }) as unknown as NonNullable<
         typeof this.peer
       >;
       this.peer = peer;

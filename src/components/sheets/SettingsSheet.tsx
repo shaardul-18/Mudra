@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   BarChart3,
@@ -15,6 +15,15 @@ import {
 import { SUPPORTED_LANGUAGES, type LanguageCode } from '@/types';
 import { useMudraStore } from '@/store/useMudraStore';
 import { getDictionary } from '@/lib/i18n';
+import { isSupabaseConfigured } from '@/lib/db/supabase';
+import { isPeerServerConfigured } from '@/lib/transport/peerAudio';
+
+interface ServiceKeyStatus {
+  wispr: boolean;
+  llm: boolean;
+  supabase: boolean;
+  peerjs: boolean;
+}
 
 export function SettingsSheet({
   open,
@@ -40,6 +49,28 @@ export function SettingsSheet({
   const setDemoMode = useMudraStore((s) => s.setDemoMode);
   const updateAccessibility = useMudraStore((s) => s.updateAccessibility);
   const dict = getDictionary(uiLang);
+
+  const [services, setServices] = useState<ServiceKeyStatus>({
+    wispr: false,
+    llm: false,
+    supabase: isSupabaseConfigured(),
+    peerjs: isPeerServerConfigured(),
+  });
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    fetch('/api/health')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { services?: Partial<ServiceKeyStatus> } | null) => {
+        if (cancelled || !data?.services) return;
+        setServices((prev) => ({ ...prev, ...data.services }));
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
 
   if (!open) return null;
 
@@ -239,6 +270,31 @@ export function SettingsSheet({
               />
             </label>
           ))}
+        </div>
+
+        {/* Optional Keyed Services Status & Local Fallbacks */}
+        <div className="rounded-2xl border border-[#262B38] bg-[#181B23] p-3 space-y-2">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            Optional Keys &amp; Local Fallbacks
+          </p>
+          <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+            {[
+              { name: 'Wispr Flow', ok: services.wispr, fallback: 'Local mic' },
+              { name: 'Gemini LLM', ok: services.llm, fallback: 'Offline rules' },
+              { name: 'Supabase', ok: services.supabase, fallback: 'Local Dexie' },
+              { name: 'PeerJS', ok: services.peerjs, fallback: 'Local sync' },
+            ].map((svc) => (
+              <div
+                key={svc.name}
+                className="px-2.5 py-1.5 rounded-xl bg-[#12141A] border border-[#262B38] flex flex-col"
+              >
+                <span className="font-semibold text-slate-200">{svc.name}</span>
+                <span className={svc.ok ? 'text-emerald-400' : 'text-amber-300'}>
+                  {svc.ok ? 'Configured' : `Key not set · ${svc.fallback}`}
+                </span>
+              </div>
+            ))}
+          </div>
         </div>
 
         <div className="grid grid-cols-2 gap-2 pt-1">

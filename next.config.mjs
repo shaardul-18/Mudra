@@ -14,6 +14,7 @@ const ortWasmPath = path.resolve(
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  output: 'standalone',
   reactStrictMode: true,
   webpack: (config, { isServer }) => {
     config.resolve.alias = {

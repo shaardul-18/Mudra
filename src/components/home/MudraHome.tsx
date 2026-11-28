@@ -56,6 +56,7 @@ export function MudraHome() {
     ttsLang,
     uiLang,
     handsFree,
+    activeProvider,
     activeProviderLabel,
     demoMode,
     avatarSpeed,
@@ -462,9 +463,18 @@ export function MudraHome() {
                 setActiveProvider(p.id, p.label);
               });
             }}
-            className="min-h-[34px] px-3 rounded-full bg-[#12141A] border border-[#262B38] text-[11px] font-semibold text-slate-300 whitespace-nowrap hover:border-sky-400/60"
+            title={
+              activeProvider === 'wispr'
+                ? 'Wispr Flow active'
+                : 'Wispr key not set — falling back to local browser speech'
+            }
+            className="min-h-[34px] px-2.5 rounded-full bg-[#12141A] border border-[#262B38] text-[10px] sm:text-[11px] font-semibold text-slate-300 whitespace-nowrap hover:border-sky-400/60"
           >
-            {voiceMode === 'whisper' ? 'Mic: Whisper' : `Mic: ${activeProviderLabel}`}
+            {voiceMode === 'whisper'
+              ? 'Mic: Whisper (Local)'
+              : activeProvider === 'wispr'
+                ? 'Mic: Wispr Flow'
+                : `${activeProviderLabel} · Wispr key not set`}
           </button>
         </div>
 
