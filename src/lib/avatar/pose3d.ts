@@ -152,8 +152,14 @@ const SIGN_3D_LIBRARY: Record<string, BodyPose3DKeyframe[]> = {
   WATER: [
     // W-handshape brought to chin/lips
     { t: 0, right: rHand([0.14, 0.72, 0.28], [0, -0.2, 0], [0.15, 1, 1, 1, 0.1], { spread: 1.3 }), left: REST_LEFT },
-    { t: 380, right: rHand([0.04, 0.88, 0.22], [0, -0.2, 0], [0.15, 1, 1, 1, 0.1], { spread: 1.3 }), left: REST_LEFT },
-    { t: 700, right: rHand([0.04, 0.88, 0.22], [0, -0.2, 0], [0.15, 1, 1, 1, 0.1], { spread: 1.3 }), left: REST_LEFT },
+    { t: 380, right: rHand([0.05, 0.82, 0.22], [0, -0.2, 0], [0.15, 1, 1, 1, 0.1], { spread: 1.3 }), left: REST_LEFT },
+    { t: 700, right: rHand([0.05, 0.82, 0.22], [0, -0.2, 0], [0.15, 1, 1, 1, 0.1], { spread: 1.3 }), left: REST_LEFT },
+  ],
+  FOOD: [
+    // Pinched fingers brought cleanly to mouth/chin level (never covering eyes)
+    { t: 0, right: rHand([0.14, 0.68, 0.26], [0, -0.2, 0], [0.6, 0.6, 0.6, 0.6, 0.6], { pinch: true }), left: REST_LEFT },
+    { t: 380, right: rHand([0.04, 0.80, 0.22], [-0.2, -0.2, 0], [0.6, 0.6, 0.6, 0.6, 0.6], { pinch: true }), left: REST_LEFT },
+    { t: 700, right: rHand([0.04, 0.80, 0.22], [-0.2, -0.2, 0], [0.6, 0.6, 0.6, 0.6, 0.6], { pinch: true }), left: REST_LEFT },
   ],
   FEVER: [
     // Back of hand placed on forehead
@@ -292,11 +298,11 @@ export function buildSign3DAnimation(
       const rw = h0?.[0] ?? [0.62, 0.5, 0];
       const lw = h1?.[0] ?? [0.34, 0.72, 0];
 
-      // Map normalized image coords [0..1] into body-relative 3D signing space
+      // Map normalized image coords [0..1] into body-relative 3D signing space (keep clear of eyes)
       const mapPos = (pt: number[]): [number, number, number] => [
-        ((pt[0] ?? 0.5) - 0.5) * 0.9,
-        1.25 - (pt[1] ?? 0.5) * 1.35,
-        0.28 - (pt[2] ?? 0) * 0.6,
+        ((pt[0] ?? 0.5) - 0.5) * 0.85,
+        Math.min(0.84, 1.15 - (pt[1] ?? 0.5) * 1.15),
+        0.28 - (pt[2] ?? 0) * 0.5,
       ];
 
       // Estimate finger extensions from tip-to-wrist distances

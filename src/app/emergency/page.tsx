@@ -62,8 +62,8 @@ export default function EmergencyPage() {
             <ArrowLeft className="w-4 h-4" />
             Back
           </Link>
-          <h1 className="text-base font-extrabold tracking-wide uppercase">
-            Emergency Offline Aid
+          <h1 className="text-sm sm:text-base font-extrabold tracking-wide uppercase truncate">
+            Emergency Aid
           </h1>
           <select
             aria-label="Emergency language"
@@ -73,7 +73,7 @@ export default function EmergencyPage() {
               setSelectedLang(lang);
               setLanguages({ ttsLang: lang });
             }}
-            className="min-h-[48px] px-2 rounded-xl bg-rose-800 text-white text-xs font-bold border border-rose-500"
+            className="min-h-[48px] px-3 rounded-xl bg-rose-800 text-white text-xs font-bold border border-rose-500 appearance-none"
           >
             {SUPPORTED_LANGUAGES.map((l) => (
               <option key={l.code} value={l.code}>

@@ -6,6 +6,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   Camera,
+  ChevronDown,
+  Globe,
   Mic,
   MicOff,
   Send,
@@ -22,6 +24,7 @@ import { SignAvatar } from '@/components/avatar/SignAvatar';
 import { TranscriptList } from '@/components/conversation/TranscriptList';
 import { LowConfidenceEditor } from '@/components/conversation/LowConfidenceEditor';
 import { SettingsSheet } from '@/components/sheets/SettingsSheet';
+import { LanguagePickerSheet } from '@/components/sheets/LanguagePickerSheet';
 import { ReportSheet } from '@/components/sheets/ReportSheet';
 import { SplitScreenView } from '@/components/conversation/SplitScreenView';
 import { CallModeSheet } from '@/components/call/CallModeSheet';
@@ -77,12 +80,17 @@ export function MudraHome() {
   } = useMudraStore();
 
   const dict = useMemo(() => getDictionary(uiLang), [uiLang]);
+  const activeLangMeta = useMemo(
+    () => SUPPORTED_LANGUAGES.find((l) => l.code === inputLang) ?? SUPPORTED_LANGUAGES[1]!,
+    [inputLang]
+  );
 
   const [typedText, setTypedText] = useState('');
   const [interimText, setInterimText] = useState('');
   const [micLevel, setMicLevel] = useState(0);
   const [voiceMode, setVoiceMode] = useState<'auto' | 'whisper'>('auto');
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [langPickerOpen, setLangPickerOpen] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [splitOpen, setSplitOpen] = useState(false);
   const [callOpen, setCallOpen] = useState(false);
@@ -303,7 +311,7 @@ export function MudraHome() {
             speechManager.setVoiceEngineMode('whisper');
           }
           notifyBothSides(
-            err.message || 'No voice heard — switched to Mic Recorder (Whisper). Tap Speak again.',
+            err.message || 'Switched to Mic Recorder (Whisper). Tap Speak again.',
             dict.pleaseRepeat,
             'amber'
           );
@@ -328,7 +336,6 @@ export function MudraHome() {
     setConversationState,
   ]);
 
-  // Hands-free VAD mode
   useEffect(() => {
     if (!handsFree) {
       vadRef.current?.stop();
@@ -366,7 +373,7 @@ export function MudraHome() {
     const clean = textToSubmit.trim();
     if (!clean) return;
     setTypedText('');
-    setActiveProvider('typed', 'Typed (Offline)');
+    setActiveProvider('typed', 'Typed');
     speechManager.submitTyped(clean, (ev) => {
       void processHearingUtterance(ev.text, ev.confidence, 'typed');
     });
@@ -376,7 +383,7 @@ export function MudraHome() {
 
   return (
     <div
-      className={`min-h-dvh flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors ${
+      className={`min-h-dvh w-full max-w-[100vw] overflow-x-hidden flex flex-col bg-[#F8FAFC] dark:bg-[#0B0F19] text-slate-900 dark:text-slate-100 transition-colors ${
         flashColor === 'amber' && accessibility.screenFlashEnabled
           ? 'ring-4 ring-inset ring-amber-400'
           : flashColor === 'rose' && accessibility.screenFlashEnabled
@@ -384,14 +391,16 @@ export function MudraHome() {
             : ''
       }`}
     >
-      {/* Minimalist Top Bar */}
-      <header className="sticky top-0 z-20 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200/80 dark:border-slate-800 px-3 py-2 pt-[calc(0.5rem+env(safe-area-inset-top))]">
+      {/* Responsive Minimalist Header — Mudra logo & full name never clipped even at 320px */}
+      <header className="sticky top-0 z-20 bg-white/95 dark:bg-[#111827]/95 backdrop-blur border-b border-slate-200 dark:border-slate-800/80 px-3 py-2 pt-[calc(0.5rem+env(safe-area-inset-top))]">
         <div className="max-w-2xl mx-auto flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <MudraLogo className="w-9 h-9 shrink-0" />
-            <div className="min-w-0">
-              <h1 className="text-base font-bold leading-tight truncate">Mudra</h1>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+          <div className="flex items-center gap-2 shrink-0">
+            <MudraLogo className="w-8 h-8 shrink-0" />
+            <div className="shrink-0">
+              <h1 className="text-base font-bold leading-tight whitespace-nowrap text-slate-900 dark:text-white">
+                Mudra
+              </h1>
+              <p className="hidden sm:block text-[11px] text-slate-500 dark:text-slate-400 leading-none">
                 {dict.tagline}
               </p>
             </div>
@@ -401,38 +410,32 @@ export function MudraHome() {
             {isOffline && (
               <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-bold bg-slate-800 text-amber-300">
                 <WifiOff className="w-3 h-3" />
-                Offline
               </span>
             )}
             {demoMode && (
               <span className="inline-flex items-center px-2 py-1 rounded-full text-[11px] font-bold bg-amber-400 text-slate-950">
-                {dict.demoMode}
+                Demo
               </span>
             )}
 
-            {/* Clean Language Switcher (Default: English, shiftable to all 10 major Indian languages) */}
-            <select
-              aria-label="Conversation language"
-              value={inputLang}
-              onChange={(e) => {
-                const lang = e.target.value as LanguageCode;
-                setLanguages({ inputLang: lang, ttsLang: lang });
-              }}
-              className="min-h-[48px] px-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100"
+            {/* Custom Language Sheet Trigger (replaces ugly native <select> arrow box) */}
+            <button
+              type="button"
+              onClick={() => setLangPickerOpen(true)}
+              aria-label="Choose language"
+              className="min-h-[48px] px-3 rounded-2xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5 whitespace-nowrap hover:border-indigo-400"
             >
-              {SUPPORTED_LANGUAGES.map((l) => (
-                <option key={l.code} value={l.code}>
-                  {l.shortLabel} · {l.nativeName}
-                </option>
-              ))}
-            </select>
+              <Globe className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
+              <span>{activeLangMeta.shortLabel}</span>
+              <ChevronDown className="w-3.5 h-3.5 opacity-70 shrink-0" />
+            </button>
 
             <Link
               href="/emergency"
               aria-label={dict.emergency}
-              className="min-h-[48px] px-3 rounded-2xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 flex items-center gap-1.5 text-rose-700 dark:text-rose-300 text-xs font-bold"
+              className="min-h-[48px] min-w-[48px] px-2.5 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900/70 flex items-center justify-center gap-1.5 text-rose-600 dark:text-rose-400 text-xs font-bold"
             >
-              <ShieldAlert className="w-4 h-4" />
+              <ShieldAlert className="w-4 h-4 shrink-0" />
               <span className="hidden sm:inline">{dict.emergency}</span>
             </Link>
 
@@ -448,9 +451,9 @@ export function MudraHome() {
         </div>
       </header>
 
-      {/* Calm, Focused Main Stage */}
+      {/* Main Stage */}
       <main className="flex-1 w-full max-w-2xl mx-auto px-3 py-3 space-y-3 pb-4">
-        {/* Subtle Status Row + Voice Engine Switch */}
+        {/* Clean Single-Line Status & Voice Engine Pill */}
         <div className="flex items-center justify-between gap-2">
           <StateBadge state={conversationState} />
           <button
@@ -463,10 +466,9 @@ export function MudraHome() {
                 setActiveProvider(p.id, p.label);
               });
             }}
-            className="min-h-[48px] px-3 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800"
-            title="Tap to switch between Browser Speech and On-Device Whisper Recorder"
+            className="min-h-[40px] px-3 rounded-full bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 text-[11px] font-semibold text-slate-600 dark:text-slate-300 whitespace-nowrap hover:border-indigo-400"
           >
-            {voiceMode === 'whisper' ? 'Mic: Whisper Recorder' : `Mic: ${activeProviderLabel}`} · Tap to switch
+            {voiceMode === 'whisper' ? 'Mic: Whisper' : `Mic: ${activeProviderLabel}`}
           </button>
         </div>
 
@@ -475,15 +477,15 @@ export function MudraHome() {
           <div
             role="region"
             aria-label={dict.noticeTitle}
-            className="rounded-2xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/80 dark:bg-indigo-950/60 p-3 flex items-center justify-between gap-3"
+            className="rounded-2xl border border-indigo-200 dark:border-indigo-900/70 bg-indigo-50/80 dark:bg-indigo-950/40 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
           >
-            <p className="text-xs text-indigo-950 dark:text-indigo-100 leading-relaxed">
+            <p className="text-xs text-indigo-950 dark:text-indigo-200 leading-relaxed">
               {dict.noticeBody}
             </p>
             <button
               type="button"
               onClick={acceptNotice}
-              className="min-h-[48px] px-4 rounded-xl bg-indigo-700 text-white text-xs font-bold shrink-0"
+              className="min-h-[48px] px-4 rounded-xl bg-indigo-600 text-white text-xs font-bold shrink-0"
             >
               {dict.acceptNotice}
             </button>
@@ -494,7 +496,7 @@ export function MudraHome() {
         {voiceMissingWarning && (
           <div
             role="status"
-            className="rounded-2xl border border-amber-300 bg-amber-50 dark:bg-amber-950/50 dark:border-amber-700 px-3 py-2 text-xs text-amber-950 dark:text-amber-100 flex items-center gap-2"
+            className="rounded-2xl border border-amber-300 bg-amber-50 dark:bg-amber-950/40 dark:border-amber-800 px-3 py-2 text-xs text-amber-950 dark:text-amber-200 flex items-center gap-2"
           >
             <VolumeX className="w-4 h-4 shrink-0" />
             <span>{dict.voiceMissing}</span>
@@ -505,21 +507,21 @@ export function MudraHome() {
         {statusBanner && (
           <div
             role="alert"
-            className="rounded-2xl bg-slate-900 text-white dark:bg-indigo-600 px-3 py-2.5 text-sm font-semibold text-center shadow"
+            className="rounded-2xl bg-slate-900 text-white dark:bg-indigo-600 px-3.5 py-2.5 text-sm font-semibold text-center shadow"
           >
             {statusBanner}
           </div>
         )}
 
-        {/* Live Microphone Waveform & Interim Speech / Whisper Progress Preview */}
+        {/* Live Microphone Waveform & Interim Speech / Whisper Progress */}
         {(conversationState === 'listening' || Boolean(interimText)) && (
-          <div className="rounded-2xl border border-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 px-3.5 py-2.5 space-y-1.5">
+          <div className="rounded-2xl border border-indigo-300 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/50 px-3.5 py-2.5 space-y-1.5">
             {conversationState === 'listening' && (
               <div className="flex items-center justify-between gap-3">
                 <span className="text-xs font-bold text-indigo-800 dark:text-indigo-200">
-                  Listening ({inputLang}) — speak clearly, tap Stop when done
+                  Listening ({activeLangMeta.shortLabel}) — tap Stop when done
                 </span>
-                <div className="flex items-end gap-1 h-4" aria-hidden="true">
+                <div className="flex items-end gap-1 h-4 shrink-0" aria-hidden="true">
                   {[0.3, 0.6, 1, 0.7, 0.4].map((scale, i) => (
                     <span
                       key={i}
@@ -531,7 +533,7 @@ export function MudraHome() {
               </div>
             )}
             {interimText && (
-              <p className="text-sm font-medium text-indigo-950 dark:text-white">
+              <p className="text-sm font-medium text-indigo-950 dark:text-white break-words">
                 {interimText}
               </p>
             )}
@@ -580,9 +582,9 @@ export function MudraHome() {
         />
       </main>
 
-      {/* Clean Bottom Thumb Zone */}
-      <footer className="sticky bottom-0 z-20 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-t border-slate-200/80 dark:border-slate-800 px-3 pt-2.5 pb-[calc(0.65rem+env(safe-area-inset-bottom))]">
-        <div className="max-w-2xl mx-auto space-y-2.5">
+      {/* Bottom Thumb Zone — concise labels that never truncate even at 320px */}
+      <footer className="sticky bottom-0 z-20 bg-white/95 dark:bg-[#111827]/95 backdrop-blur border-t border-slate-200 dark:border-slate-800/80 px-3 pt-2.5 pb-[calc(0.65rem+env(safe-area-inset-bottom))]">
+        <div className="max-w-2xl mx-auto space-y-2">
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -594,13 +596,13 @@ export function MudraHome() {
               type="text"
               value={typedText}
               onChange={(e) => setTypedText(e.target.value)}
-              placeholder={dict.typePlaceholder}
-              className="flex-1 min-h-[48px] px-4 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-base text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-600"
+              placeholder="Type a message..."
+              className="flex-1 min-w-0 min-h-[48px] px-4 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-base text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
             <button
               type="submit"
               aria-label={dict.send}
-              className="min-h-[48px] min-w-[48px] px-4 rounded-2xl bg-slate-900 dark:bg-slate-700 text-white font-semibold flex items-center justify-center"
+              className="min-h-[48px] min-w-[48px] rounded-2xl bg-slate-900 dark:bg-slate-700 text-white flex items-center justify-center shrink-0"
             >
               <Send className="w-5 h-5" />
             </button>
@@ -610,21 +612,21 @@ export function MudraHome() {
             <button
               type="button"
               onClick={() => void startVoiceCapture()}
-              className={`min-h-[60px] px-4 rounded-2xl font-bold text-base flex items-center justify-center gap-2 shadow-sm transition-transform active:scale-[0.98] ${
+              className={`min-h-[56px] px-3 rounded-2xl font-bold text-base flex items-center justify-center gap-2 shadow-sm transition-transform active:scale-[0.98] ${
                 conversationState === 'listening'
                   ? 'bg-rose-600 hover:bg-rose-700 text-white ring-4 ring-rose-300 dark:ring-rose-900'
-                  : 'bg-indigo-700 hover:bg-indigo-800 text-white'
+                  : 'bg-indigo-600 hover:bg-indigo-700 text-white'
               }`}
             >
               {conversationState === 'listening' ? (
                 <>
                   <MicOff className="w-5 h-5 shrink-0" />
-                  <span className="truncate">Stop</span>
+                  <span>Stop</span>
                 </>
               ) : (
                 <>
                   <Mic className="w-5 h-5 shrink-0" />
-                  <span className="truncate">{dict.speakButton}</span>
+                  <span>Speak</span>
                 </>
               )}
             </button>
@@ -632,15 +634,21 @@ export function MudraHome() {
             <button
               type="button"
               onClick={() => setCameraOpen(true)}
-              className="min-h-[60px] px-4 rounded-2xl font-bold text-base bg-emerald-700 hover:bg-emerald-800 text-white flex items-center justify-center gap-2 shadow-sm transition-transform active:scale-[0.98]"
+              className="min-h-[56px] px-3 rounded-2xl font-bold text-base bg-teal-700 hover:bg-teal-800 text-white flex items-center justify-center gap-2 shadow-sm transition-transform active:scale-[0.98]"
             >
               <Camera className="w-5 h-5 shrink-0" />
-              <span className="truncate">{dict.signButton}</span>
+              <span>Sign</span>
             </button>
           </div>
         </div>
       </footer>
 
+      <LanguagePickerSheet
+        open={langPickerOpen}
+        selected={inputLang}
+        onSelect={(lang) => setLanguages({ inputLang: lang, ttsLang: lang })}
+        onClose={() => setLangPickerOpen(false)}
+      />
       <SettingsSheet
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}

@@ -1,9 +1,9 @@
 {
   "tagline": "Giving hands a voice",
-  "speakButton": "Tap to Speak",
-  "listeningButton": "Listening... Tap to stop",
-  "signButton": "Sign Camera",
-  "typePlaceholder": "Type a message or pick a quick phrase...",
+  "speakButton": "Speak",
+  "listeningButton": "Stop",
+  "signButton": "Sign",
+  "typePlaceholder": "Type a message...",
   "send": "Send",
   "handsFree": "Hands-free",
   "pushToTalk": "Push-to-talk",

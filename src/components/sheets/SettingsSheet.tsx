@@ -122,7 +122,7 @@ export function SettingsSheet({
             <select
               value={inputLang}
               onChange={(e) => setLanguages({ inputLang: e.target.value as LanguageCode })}
-              className="w-full min-h-[48px] px-3 rounded-2xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-base text-slate-900 dark:text-white"
+              className="w-full min-h-[48px] px-3 pr-8 rounded-2xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-base text-slate-900 dark:text-white appearance-none"
             >
               {SUPPORTED_LANGUAGES.map((l) => (
                 <option key={l.code} value={l.code}>
@@ -139,7 +139,7 @@ export function SettingsSheet({
             <select
               value={ttsLang}
               onChange={(e) => setLanguages({ ttsLang: e.target.value as LanguageCode })}
-              className="w-full min-h-[48px] px-3 rounded-2xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-base text-slate-900 dark:text-white"
+              className="w-full min-h-[48px] px-3 pr-8 rounded-2xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-base text-slate-900 dark:text-white appearance-none"
             >
               {SUPPORTED_LANGUAGES.map((l) => (
                 <option key={l.code} value={l.code}>
@@ -156,7 +156,7 @@ export function SettingsSheet({
             <select
               value={uiLang}
               onChange={(e) => setLanguages({ uiLang: e.target.value as LanguageCode })}
-              className="w-full min-h-[48px] px-3 rounded-2xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-base text-slate-900 dark:text-white"
+              className="w-full min-h-[48px] px-3 pr-8 rounded-2xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-base text-slate-900 dark:text-white appearance-none"
             >
               {SUPPORTED_LANGUAGES.map((l) => (
                 <option key={l.code} value={l.code}>
@@ -176,7 +176,7 @@ export function SettingsSheet({
             <select
               value={accessibility.theme}
               onChange={(e) => updateAccessibility({ theme: e.target.value as ThemeMode })}
-              className="w-full min-h-[48px] px-3 rounded-2xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-base text-slate-900 dark:text-white"
+              className="w-full min-h-[48px] px-3 pr-8 rounded-2xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-base text-slate-900 dark:text-white appearance-none"
             >
               <option value="system">System</option>
               <option value="light">Light</option>
@@ -195,7 +195,7 @@ export function SettingsSheet({
                   textScale: e.target.value as 'normal' | 'large' | 'xlarge',
                 })
               }
-              className="w-full min-h-[48px] px-3 rounded-2xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-base text-slate-900 dark:text-white"
+              className="w-full min-h-[48px] px-3 pr-8 rounded-2xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-base text-slate-900 dark:text-white appearance-none"
             >
               <option value="normal">Normal</option>
               <option value="large">Large</option>

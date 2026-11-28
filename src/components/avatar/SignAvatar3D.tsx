@@ -251,10 +251,10 @@ export function SignAvatar3D({
     if (!container) return;
 
     const width = container.clientWidth || 360;
-    const height = compact ? 230 : 300;
+    const height = compact ? 210 : 250;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#0F172A');
+    scene.background = new THREE.Color('#111827');
 
     const camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 20);
     camera.position.set(0, 0.72, 1.85);
@@ -266,7 +266,10 @@ export function SignAvatar3D({
     } catch {
       return;
     }
-    renderer.setSize(width, height);
+    renderer.setSize(width, height, false);
+    renderer.domElement.style.width = '100%';
+    renderer.domElement.style.height = `${height}px`;
+    renderer.domElement.style.display = 'block';
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.shadowMap.enabled = true;
     container.innerHTML = '';
@@ -398,11 +401,13 @@ export function SignAvatar3D({
     // Resize observer
     const handleResize = () => {
       if (!container) return;
-      const w = container.clientWidth || 360;
-      const h = compact ? 230 : 300;
+      const w = container.clientWidth || 320;
+      const h = compact ? 210 : 240;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
+      renderer.setSize(w, h, false);
+      renderer.domElement.style.width = '100%';
+      renderer.domElement.style.height = `${h}px`;
     };
     window.addEventListener('resize', handleResize);
 
@@ -535,8 +540,8 @@ export function SignAvatar3D({
     <div
       ref={containerRef}
       aria-label="3D Indian Sign Language Avatar"
-      className="w-full flex items-center justify-center cursor-grab active:cursor-grabbing select-none"
-      style={{ minHeight: compact ? 230 : 300 }}
+      className="w-full max-w-full overflow-hidden flex items-center justify-center cursor-grab active:cursor-grabbing select-none"
+      style={{ height: compact ? 210 : 240 }}
     />
   );
 }
