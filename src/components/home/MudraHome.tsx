@@ -17,10 +17,11 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { useMudraStore } from '@/store/useMudraStore';
-import { getDictionary } from '@/lib/i18n';
+import { formatGreeting, getDictionary, getUiStrings } from '@/lib/i18n';
 import { MudraLogo } from '@/components/ui/MudraLogo';
 import { SplashLoader } from '@/components/ui/SplashLoader';
 import { StateBadge } from '@/components/ui/StateBadge';
+import { WelcomeSetupScreen } from '@/components/onboarding/WelcomeSetupScreen';
 import { SignAvatar } from '@/components/avatar/SignAvatar';
 import { TranscriptList } from '@/components/conversation/TranscriptList';
 import { LowConfidenceEditor } from '@/components/conversation/LowConfidenceEditor';
@@ -65,10 +66,13 @@ export function MudraHome() {
     flashColor,
     voiceMissingWarning,
     noticeAccepted,
+    userName,
+    setupCompleted,
     pendingEdit,
     accessibility,
     setConversationState,
     setLanguages,
+    setUserProfile,
     setHandsFree,
     setActiveProvider,
     setAvatarSpeed,
@@ -82,9 +86,10 @@ export function MudraHome() {
   } = useMudraStore();
 
   const dict = useMemo(() => getDictionary(uiLang), [uiLang]);
+  const ui = useMemo(() => getUiStrings(uiLang), [uiLang]);
   const activeLangMeta = useMemo(
-    () => SUPPORTED_LANGUAGES.find((l) => l.code === inputLang) ?? SUPPORTED_LANGUAGES[1]!,
-    [inputLang]
+    () => SUPPORTED_LANGUAGES.find((l) => l.code === uiLang) ?? SUPPORTED_LANGUAGES[1]!,
+    [uiLang]
   );
 
   const [typedText, setTypedText] = useState('');
@@ -116,10 +121,21 @@ export function MudraHome() {
   }, []);
 
   useEffect(() => {
-    if (typeof window !== 'undefined' && localStorage.getItem('mudra_notice_accepted') === '1') {
+    if (typeof window === 'undefined') return;
+    if (localStorage.getItem('mudra_notice_accepted') === '1') {
       acceptNotice();
     }
-  }, [acceptNotice]);
+    const savedDone = localStorage.getItem('mudra_setup_done') === '1';
+    const savedName = localStorage.getItem('mudra_user_name') ?? '';
+    const savedLang = localStorage.getItem('mudra_ui_lang') as LanguageCode | null;
+    if (savedDone) {
+      setUserProfile({
+        userName: savedName,
+        language: savedLang ?? 'en-IN',
+        setupCompleted: true,
+      });
+    }
+  }, [acceptNotice, setUserProfile]);
 
   // Always enforce dark mode
   useEffect(() => {
@@ -394,6 +410,15 @@ export function MudraHome() {
 
   const latestMessage = messages[messages.length - 1];
 
+  if (!setupCompleted) {
+    return (
+      <>
+        <SplashLoader />
+        <WelcomeSetupScreen />
+      </>
+    );
+  }
+
   return (
     <div
       className={`h-dvh w-full max-w-[100vw] overflow-hidden flex flex-col bg-[#090A0D] text-slate-50 ${
@@ -409,15 +434,20 @@ export function MudraHome() {
       {/* Sleek Obsidian Top Bar */}
       <header className="shrink-0 z-20 bg-[#090A0D]/95 backdrop-blur border-b border-[#1D202A] px-3 py-2 pt-[calc(0.45rem+env(safe-area-inset-top))]">
         <div className="max-w-2xl mx-auto flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
             <MudraLogo className="w-8 h-8 shrink-0" />
-            <div className="shrink-0">
+            <div className="min-w-0">
               <h1 className="text-base font-bold tracking-tight leading-tight whitespace-nowrap text-white">
                 Mudra
               </h1>
-              <p className="hidden sm:block text-[11px] text-slate-400 leading-none">
-                {dict.tagline}
-              </p>
+              <button
+                type="button"
+                onClick={() => setUserProfile({ setupCompleted: false })}
+                title={ui.editProfile}
+                className="text-[11px] font-semibold text-emerald-400 hover:text-emerald-300 leading-none truncate max-w-[140px] sm:max-w-[240px] block text-left"
+              >
+                {formatGreeting(uiLang, userName)}
+              </button>
             </div>
           </div>
 
@@ -482,7 +512,7 @@ export function MudraHome() {
                   : 'bg-[#12141A] border-[#262B38] text-slate-400 hover:text-slate-200'
               }`}
             >
-              {handsFree ? 'Hands-free: ON' : 'Hands-free'}
+              {handsFree ? `${dict.handsFree}: ON` : dict.handsFree}
             </button>
           </div>
           <button
@@ -527,7 +557,7 @@ export function MudraHome() {
               onClick={acceptNotice}
               className="min-h-[34px] px-3 rounded-full bg-white text-[#090A0D] text-[11px] font-bold shrink-0"
             >
-              Got it
+              {ui.gotIt}
             </button>
           </div>
         )}
@@ -633,7 +663,7 @@ export function MudraHome() {
               type="text"
               value={typedText}
               onChange={(e) => setTypedText(e.target.value)}
-              placeholder="Type a message..."
+              placeholder={ui.typeShort}
               className="flex-1 min-w-0 min-h-[40px] bg-transparent text-base text-white placeholder:text-slate-500 focus:outline-none"
             />
             <button
@@ -658,12 +688,12 @@ export function MudraHome() {
               {conversationState === 'listening' ? (
                 <>
                   <MicOff className="w-5 h-5 shrink-0" />
-                  <span>Stop</span>
+                  <span className="truncate">{ui.stopShort}</span>
                 </>
               ) : (
                 <>
                   <Mic className="w-5 h-5 shrink-0 text-sky-600" />
-                  <span>Speak</span>
+                  <span className="truncate">{ui.speakShort}</span>
                 </>
               )}
             </button>
@@ -674,7 +704,7 @@ export function MudraHome() {
               className="min-h-[52px] px-3 rounded-2xl font-bold text-base bg-emerald-400 hover:bg-emerald-300 text-[#042F2E] flex items-center justify-center gap-2 transition-colors"
             >
               <Camera className="w-5 h-5 shrink-0" />
-              <span>Sign</span>
+              <span className="truncate">{ui.signShort}</span>
             </button>
           </div>
         </div>
@@ -682,8 +712,13 @@ export function MudraHome() {
 
       <LanguagePickerSheet
         open={langPickerOpen}
-        selected={inputLang}
-        onSelect={(lang) => setLanguages({ inputLang: lang, ttsLang: lang })}
+        selected={uiLang}
+        onSelect={(lang) => {
+          setLanguages({ uiLang: lang, inputLang: lang, ttsLang: lang });
+          if (typeof window !== 'undefined') {
+            localStorage.setItem('mudra_ui_lang', lang);
+          }
+        }}
         onClose={() => setLangPickerOpen(false)}
       />
       <SettingsSheet

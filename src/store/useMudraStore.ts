@@ -36,11 +36,14 @@ interface MudraState {
   voiceMissingWarning: boolean;
   noticeAccepted: boolean;
   onboardingCompleted: boolean;
+  userName: string;
+  setupCompleted: boolean;
   pendingEdit: PendingLowConfidenceEdit | null;
   accessibility: AccessibilityPrefs;
 
   setConversationState: (state: ConversationState) => void;
   setLanguages: (opts: Partial<{ inputLang: LanguageCode; ttsLang: LanguageCode; uiLang: LanguageCode }>) => void;
+  setUserProfile: (opts: { userName?: string; language?: LanguageCode; setupCompleted?: boolean }) => void;
   setContextPack: (pack: ContextPackId) => void;
   setHandsFree: (enabled: boolean) => void;
   setActiveProvider: (id: ProviderId, label: string) => void;
@@ -85,6 +88,8 @@ export const useMudraStore = create<MudraState>((set, get) => ({
   voiceMissingWarning: false,
   noticeAccepted: false,
   onboardingCompleted: true,
+  userName: '',
+  setupCompleted: false,
   pendingEdit: null,
   accessibility: {
     theme: 'dark',
@@ -99,6 +104,24 @@ export const useMudraStore = create<MudraState>((set, get) => ({
   setConversationState: (conversationState) => set({ conversationState }),
 
   setLanguages: (opts) => set((state) => ({ ...state, ...opts })),
+
+  setUserProfile: ({ userName, language, setupCompleted }) =>
+    set((state) => {
+      const nextName = userName !== undefined ? userName : state.userName;
+      const nextLang = language ?? state.uiLang;
+      const nextDone = setupCompleted !== undefined ? setupCompleted : state.setupCompleted;
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('mudra_user_name', nextName);
+        localStorage.setItem('mudra_ui_lang', nextLang);
+        if (nextDone) localStorage.setItem('mudra_setup_done', '1');
+      }
+      return {
+        ...state,
+        userName: nextName,
+        ...(language ? { uiLang: language, inputLang: language, ttsLang: language } : {}),
+        setupCompleted: nextDone,
+      };
+    }),
 
   setContextPack: (contextPack) => set({ contextPack }),
 

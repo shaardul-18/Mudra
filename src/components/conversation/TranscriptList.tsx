@@ -4,7 +4,7 @@ import React, { useEffect, useRef } from 'react';
 import { Flag, HelpCircle, Play, Volume2 } from 'lucide-react';
 import type { TranscriptMessage } from '@/types';
 import { useMudraStore } from '@/store/useMudraStore';
-import { getDictionary } from '@/lib/i18n';
+import { formatGreeting, getDictionary, getUiStrings } from '@/lib/i18n';
 
 export function TranscriptList({
   messages,
@@ -21,8 +21,10 @@ export function TranscriptList({
 }) {
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const uiLang = useMudraStore((s) => s.uiLang);
+  const userName = useMudraStore((s) => s.userName);
   const textScale = useMudraStore((s) => s.accessibility.textScale);
   const dict = getDictionary(uiLang);
+  const ui = getUiStrings(uiLang);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -33,10 +35,12 @@ export function TranscriptList({
 
   if (messages.length === 0) {
     return (
-      <p className="text-center text-xs text-slate-400 py-1.5">
-        Tap <span className="font-semibold text-white">Speak</span> or{' '}
-        <span className="font-semibold text-emerald-400">Sign</span> below to start
-      </p>
+      <div className="text-center py-1.5 space-y-0.5">
+        <p className="text-xs font-bold text-emerald-400">
+          {formatGreeting(uiLang, userName)}
+        </p>
+        <p className="text-xs text-slate-400">{ui.tapToStart}</p>
+      </div>
     );
   }
 
