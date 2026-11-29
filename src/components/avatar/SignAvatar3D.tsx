@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import {
   REST_LEFT,
@@ -226,6 +226,7 @@ export function SignAvatar3D({
   compact?: boolean;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const [webglUnavailable, setWebglUnavailable] = useState(false);
   const stateRef = useRef({
     steps,
     isPlaying,
@@ -265,6 +266,7 @@ export function SignAvatar3D({
     try {
       renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     } catch {
+      setWebglUnavailable(true);
       return;
     }
     renderer.setSize(width, height, false);
@@ -517,9 +519,9 @@ export function SignAvatar3D({
       );
 
       // Orbit camera cleanly around character chest
-      const camDist = 1.5;
-      camera.position.set(Math.sin(camYaw) * camDist, 0.72, Math.cos(camYaw) * camDist);
-      camera.lookAt(0, 0.67, 0.08);
+      const camDist = 1.54;
+      camera.position.set(Math.sin(camYaw) * camDist, 0.65, Math.cos(camYaw) * camDist);
+      camera.lookAt(0, 0.60, 0.08);
 
       renderer.render(scene, camera);
       rafId = requestAnimationFrame(animate);
@@ -537,12 +539,28 @@ export function SignAvatar3D({
     };
   }, [compact, onPlaybackComplete, onStepChange]);
 
+  if (webglUnavailable) {
+    const active = steps[activeStepIdx];
+    return (
+      <div
+        aria-label="Sign Language Visual Caption Fallback"
+        className="w-full flex flex-col items-center justify-center bg-[#0F1117] px-4 text-center"
+        style={{ height: compact ? 190 : 234 }}
+      >
+        <span className="text-xs font-semibold text-slate-400">3D WebGL unavailable on this browser</span>
+        <span className="mt-2 px-4 py-1.5 rounded-full bg-sky-400/15 border border-sky-400/40 text-sky-300 text-lg font-extrabold tracking-wide">
+          {active ? active.signKey : 'READY'}
+        </span>
+      </div>
+    );
+  }
+
   return (
     <div
       ref={containerRef}
       aria-label="3D Indian Sign Language Avatar"
       className="w-full max-w-full overflow-hidden flex items-center justify-center cursor-grab active:cursor-grabbing select-none"
-      style={{ height: compact ? 205 : 270 }}
+      style={{ height: compact ? 190 : 234 }}
     />
   );
 }

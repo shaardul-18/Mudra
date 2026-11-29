@@ -14,7 +14,7 @@ const ortWasmPath = path.resolve(
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  output: 'standalone',
+  ...(process.env.DOCKER_BUILD === '1' ? { output: 'standalone' } : {}),
   reactStrictMode: true,
   webpack: (config, { isServer }) => {
     config.resolve.alias = {
