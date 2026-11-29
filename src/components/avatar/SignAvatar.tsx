@@ -34,10 +34,12 @@ export function SignAvatar({
   glossTokens,
   captionText,
   compact = false,
+  paused = false,
 }: {
   glossTokens: string[];
   captionText?: string;
   compact?: boolean;
+  paused?: boolean;
 }) {
   const uiLang = useMudraStore((s) => s.uiLang);
   const avatarSpeed = useMudraStore((s) => s.avatarSpeed);
@@ -133,6 +135,7 @@ export function SignAvatar({
           onStepChange={setActiveStepIdx}
           onPlaybackComplete={handleComplete}
           compact={compact}
+          paused={paused}
         />
 
         {/* Active Sign Pill (only shown when actively signing) */}

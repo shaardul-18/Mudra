@@ -30,6 +30,7 @@ import { getDictionary } from '@/lib/i18n';
 import { triggerHaptic } from '@/lib/utils/haptics';
 
 const DEMO_SIGN_WORDS = ['HELLO', 'HELP', 'DOCTOR', 'PAIN', 'WATER', 'YES', 'NO', 'THANK-YOU'];
+const QUICK_WORD_CHIPS = ['I', 'NEED', 'HELP', 'THANK-YOU', 'PAIN', 'DOCTOR', 'WATER', 'YES', 'NO'];
 
 const WORD_POSE_HINTS = [
   ['Open Palm Wave', 'HELLO'],
@@ -180,8 +181,8 @@ export function SignCameraPanel({
       const stream = await navigator.mediaDevices.getUserMedia({
         video: {
           facingMode: 'user',
-          width: { ideal: 640 },
-          height: { ideal: 480 },
+          width: { ideal: 480 },
+          height: { ideal: 360 },
           frameRate: { ideal: 24, max: 30 },
         },
         audio: false,
@@ -225,6 +226,7 @@ export function SignCameraPanel({
     if (!open) return;
     let rafId = 0;
     let lastInferMs = 0;
+    let lastUiSyncMs = 0;
     let frameCounter = 0;
 
     if (!lumaCanvasRef.current && typeof document !== 'undefined') {
@@ -277,10 +279,9 @@ export function SignCameraPanel({
       if (video && pipeline && now - lastInferMs >= 33) {
         lastInferMs = now;
         const stats = fpsMonitorRef.current.recordFrame(now);
-        setFps(stats.fps);
 
         frameCounter += 1;
-        if (frameCounter % 15 === 0 && lumaCanvasRef.current && video.readyState >= 2) {
+        if (frameCounter % 20 === 0 && lumaCanvasRef.current && video.readyState >= 2) {
           const luma = estimateFrameBrightness(video, lumaCanvasRef.current);
           setLowLight(luma < 42);
         }
@@ -291,21 +292,16 @@ export function SignCameraPanel({
           onLandmarkFrame?.(bundle.frame);
 
           const hasHands = bundle.frame.hands.length > 0;
-          setHandDetected(hasHands);
-          setHandMissing(!hasHands || isHandNearEdge(bundle.frame.hands));
 
           if (hasHands) {
             windowRef.current.push(bundle.frame);
-            if (windowRef.current.length > 14) windowRef.current.shift();
+            if (windowRef.current.length > 10) windowRef.current.shift();
 
             let guesses: Guess[] = [];
             if (hybridRef.current) {
-              setFingerDebug(hybridRef.current.inspectFrame(windowRef.current));
               guesses = hybridRef.current.predict(windowRef.current, bundle.gesture, signMode);
-              setActiveSource('onnx');
             }
 
-            // Include user-recorded Custom Signs only when confidence is strong (>= 0.78)
             if (hasCustomSignsRef.current && customKnnRef.current) {
               const customGuesses = customKnnRef.current.predict(windowRef.current);
               const bestCustom = customGuesses[0];
@@ -316,19 +312,35 @@ export function SignCameraPanel({
             }
 
             const { smoothedTop3, committed, holdProgress: hp } = smootherRef.current.update(guesses, now);
-            setTop3(smoothedTop3);
-            setHoldProgress(hp);
 
             if (autoAccept && committed?.action === 'auto_accept') {
               commitWord(committed.gloss);
-            } else if (committed?.action === 'repeat') {
-              setRepeatHint(true);
+            }
+
+            // Throttle React UI updates (~10Hz) so React reconciliation never slows down MediaPipe FPS
+            if (now - lastUiSyncMs >= 95 || committed?.action === 'auto_accept') {
+              lastUiSyncMs = now;
+              setFps(stats.fps);
+              setHandDetected(true);
+              setHandMissing(isHandNearEdge(bundle.frame.hands));
+              if (hybridRef.current) {
+                setFingerDebug(hybridRef.current.inspectFrame(windowRef.current));
+              }
+              setTop3(smoothedTop3);
+              setHoldProgress(hp);
+              if (committed?.action === 'repeat') setRepeatHint(true);
             }
           } else {
             smootherRef.current.reset();
-            setFingerDebug(null);
-            setTop3([]);
-            setHoldProgress(0);
+            if (now - lastUiSyncMs >= 120) {
+              lastUiSyncMs = now;
+              setFps(stats.fps);
+              setHandDetected(false);
+              setHandMissing(true);
+              setFingerDebug(null);
+              setTop3([]);
+              setHoldProgress(0);
+            }
           }
         }
       }
@@ -632,6 +644,19 @@ export function SignCameraPanel({
                 </button>
               ))
             )}
+          </div>
+          {/* Quick 1-tap ISL Word Strip for effortless sentence building */}
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+            {QUICK_WORD_CHIPS.map((w) => (
+              <button
+                key={w}
+                type="button"
+                onClick={() => commitWord(w)}
+                className="min-h-[34px] px-2.5 rounded-full bg-[#181B23] border border-[#262B38] hover:border-emerald-400/60 text-[11px] font-bold text-slate-200 whitespace-nowrap shrink-0"
+              >
+                +{w}
+              </button>
+            ))}
           </div>
         </div>
 

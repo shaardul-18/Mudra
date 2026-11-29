@@ -255,6 +255,7 @@ export function SignAvatar3D({
   onStepChange,
   onPlaybackComplete,
   compact = false,
+  paused = false,
 }: {
   steps: Timeline3DStep[];
   activeStepIdx: number;
@@ -265,6 +266,7 @@ export function SignAvatar3D({
   onStepChange: (idx: number) => void;
   onPlaybackComplete: () => void;
   compact?: boolean;
+  paused?: boolean;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [webglUnavailable, setWebglUnavailable] = useState(false);
@@ -273,6 +275,7 @@ export function SignAvatar3D({
     isPlaying,
     avatarSpeed,
     reducedMotion,
+    paused,
     stepIdx: activeStepIdx,
     elapsedInStep: 0,
     prevPose: { t: 0, right: REST_RIGHT, left: REST_LEFT } as BodyPose3DKeyframe,
@@ -282,6 +285,7 @@ export function SignAvatar3D({
   stateRef.current.isPlaying = isPlaying;
   stateRef.current.avatarSpeed = avatarSpeed;
   stateRef.current.reducedMotion = reducedMotion;
+  stateRef.current.paused = paused;
 
   useEffect(() => {
     stateRef.current.stepIdx = 0;
@@ -559,6 +563,10 @@ export function SignAvatar3D({
       lastTs = now;
 
       const st = stateRef.current;
+      if (st.paused) {
+        rafId = requestAnimationFrame(animate);
+        return;
+      }
       const breath = Math.sin(now * 0.002) * 0.005;
       const idleSway = Math.sin(now * 0.0013) * 0.018;
 

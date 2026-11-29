@@ -155,5 +155,29 @@ describe('Biomechanical features & Trained ISL MLP', () => {
     }));
     const tyGuess = hybrid.predict(tyFrames, { categoryName: 'Open_Palm', score: 0.9 }, 'words');
     expect(tyGuess[0]?.gloss).toBe('THANK-YOU');
+
+    // Forward-tilted chin salute (flat palm angled toward camera) -> 'THANK-YOU' even when almost stationary
+    const wristY = flatHand[0]![1]!;
+    const forwardTiltHand = flatHand.map(([x, y, z], idx) => {
+      if (idx === 0) return [x!, wristY - 0.14, z ?? 0];
+      const dy = wristY - y!;
+      return [x!, wristY - 0.14 - dy * 0.45, (z ?? 0) - dy * 0.85];
+    });
+    const tyTiltGuess = hybrid.predict(
+      [{ t: 0, hands: [forwardTiltHand] }],
+      { categoryName: 'Open_Palm', score: 0.92 },
+      'words'
+    );
+    expect(tyTiltGuess[0]?.gloss).toBe('THANK-YOU');
+
+    // Stationary Open_Palm stays < 0.85 so HELLO does not spam on hold
+    const openSpreadHand = makeRealLikeHand([1, 1, 1, 1, 1], 1.35);
+    const stationaryHello = hybrid.predict(
+      [{ t: 0, hands: [openSpreadHand] }],
+      { categoryName: 'Open_Palm', score: 0.92 },
+      'words'
+    );
+    expect(stationaryHello[0]?.gloss).toBe('HELLO');
+    expect(stationaryHello[0]?.confidence ?? 1).toBeLessThan(0.85);
   });
 });

@@ -11,93 +11,135 @@ interface MediaPipeResultBundle {
   delegate: 'GPU' | 'CPU';
 }
 
+type GestureRecognizerLike = {
+  recognizeForVideo(video: HTMLVideoElement, timestampMs: number): {
+    landmarks?: Array<Array<{ x: number; y: number; z: number }>>;
+    gestures?: Array<Array<{ categoryName: string; score: number }>>;
+  };
+  close(): void;
+};
+
+type HandLandmarkerLike = {
+  detectForVideo(video: HTMLVideoElement, timestampMs: number): {
+    landmarks?: Array<Array<{ x: number; y: number; z: number }>>;
+  };
+  close(): void;
+};
+
+// Module-level cache so closing & reopening Sign Camera reuses WASM + models instantly (0ms reload)
+let cachedBundle: {
+  gestureRecognizer: GestureRecognizerLike | null;
+  handLandmarker: HandLandmarkerLike | null;
+  delegate: 'GPU' | 'CPU';
+} | null = null;
+let initInFlight: Promise<{ ok: boolean; delegate: 'GPU' | 'CPU'; error?: string }> | null = null;
+
 /**
  * Lazy-loaded MediaPipe Tasks Vision pipeline using local matching WASM (/mediapipe/wasm)
  * and local models (/mediapipe/models/gesture_recognizer.task + hand_landmarker.task).
- * Runs GestureRecognizer (landmarks + pre-trained gestures in one pass) with GPU->CPU fallback.
+ * Caches initialized WASM/model across camera opens for fast FPS & zero reload lag.
  */
 export class LazyMediaPipePipeline {
-  private gestureRecognizer: {
-    recognizeForVideo(video: HTMLVideoElement, timestampMs: number): {
-      landmarks?: Array<Array<{ x: number; y: number; z: number }>>;
-      gestures?: Array<Array<{ categoryName: string; score: number }>>;
-    };
-    close(): void;
-  } | null = null;
-
-  private handLandmarker: {
-    detectForVideo(video: HTMLVideoElement, timestampMs: number): {
-      landmarks?: Array<Array<{ x: number; y: number; z: number }>>;
-    };
-    close(): void;
-  } | null = null;
+  private gestureRecognizer: GestureRecognizerLike | null = null;
+  private handLandmarker: HandLandmarkerLike | null = null;
 
   public activeDelegate: 'GPU' | 'CPU' = 'GPU';
   private initialized = false;
   private lastTimestampMs = 0;
 
   async init(): Promise<{ ok: boolean; delegate: 'GPU' | 'CPU'; error?: string }> {
+    if (cachedBundle && (cachedBundle.gestureRecognizer || cachedBundle.handLandmarker)) {
+      this.gestureRecognizer = cachedBundle.gestureRecognizer;
+      this.handLandmarker = cachedBundle.handLandmarker;
+      this.activeDelegate = cachedBundle.delegate;
+      this.initialized = true;
+      return { ok: true, delegate: this.activeDelegate };
+    }
+
     if (this.initialized && (this.gestureRecognizer || this.handLandmarker)) {
       return { ok: true, delegate: this.activeDelegate };
     }
 
-    try {
-      const vision = await import('@mediapipe/tasks-vision');
-      // Always load local WASM matching installed @mediapipe/tasks-vision version
-      const wasmBase = process.env.NEXT_PUBLIC_MEDIAPIPE_WASM_PATH || '/mediapipe/wasm';
-      const filesetResolver = await vision.FilesetResolver.forVisionTasks(wasmBase);
-
-      const createWithDelegate = async (delegate: 'GPU' | 'CPU') => {
-        try {
-          const gesture = await vision.GestureRecognizer.createFromOptions(filesetResolver, {
-            baseOptions: {
-              modelAssetPath: '/mediapipe/models/gesture_recognizer.task',
-              delegate,
-            },
-            runningMode: 'VIDEO',
-            numHands: 2,
-            minHandDetectionConfidence: 0.4,
-            minHandPresenceConfidence: 0.4,
-            minTrackingConfidence: 0.4,
-          });
-          return { gesture, hand: null };
-        } catch {
-          const hand = await vision.HandLandmarker.createFromOptions(filesetResolver, {
-            baseOptions: {
-              modelAssetPath: '/mediapipe/models/hand_landmarker.task',
-              delegate,
-            },
-            runningMode: 'VIDEO',
-            numHands: 2,
-            minHandDetectionConfidence: 0.4,
-            minHandPresenceConfidence: 0.4,
-            minTrackingConfidence: 0.4,
-          });
-          return { gesture: null, hand };
-        }
-      };
-
-      try {
-        const gpuSet = await createWithDelegate('GPU');
-        this.gestureRecognizer = gpuSet.gesture;
-        this.handLandmarker = gpuSet.hand;
-        this.activeDelegate = 'GPU';
-      } catch {
-        const cpuSet = await createWithDelegate('CPU');
-        this.gestureRecognizer = cpuSet.gesture;
-        this.handLandmarker = cpuSet.hand;
-        this.activeDelegate = 'CPU';
+    if (initInFlight) {
+      const res = await initInFlight;
+      if (cachedBundle) {
+        this.gestureRecognizer = cachedBundle.gestureRecognizer;
+        this.handLandmarker = cachedBundle.handLandmarker;
+        this.activeDelegate = cachedBundle.delegate;
+        this.initialized = res.ok;
       }
-
-      this.initialized = Boolean(this.gestureRecognizer || this.handLandmarker);
-      return { ok: this.initialized, delegate: this.activeDelegate };
-    } catch (err) {
-      return {
-        ok: false,
-        delegate: 'CPU',
-        error: err instanceof Error ? err.message : 'MediaPipe initialization failed',
-      };
+      return res;
     }
+
+    initInFlight = (async () => {
+      try {
+        const vision = await import('@mediapipe/tasks-vision');
+        const wasmBase = process.env.NEXT_PUBLIC_MEDIAPIPE_WASM_PATH || '/mediapipe/wasm';
+        const filesetResolver = await vision.FilesetResolver.forVisionTasks(wasmBase);
+
+        const createWithDelegate = async (delegate: 'GPU' | 'CPU') => {
+          try {
+            const gesture = (await vision.GestureRecognizer.createFromOptions(filesetResolver, {
+              baseOptions: {
+                modelAssetPath: '/mediapipe/models/gesture_recognizer.task',
+                delegate,
+              },
+              runningMode: 'VIDEO',
+              numHands: 2,
+              minHandDetectionConfidence: 0.45,
+              minHandPresenceConfidence: 0.45,
+              minTrackingConfidence: 0.45,
+            })) as unknown as GestureRecognizerLike;
+            return { gesture, hand: null };
+          } catch {
+            const hand = (await vision.HandLandmarker.createFromOptions(filesetResolver, {
+              baseOptions: {
+                modelAssetPath: '/mediapipe/models/hand_landmarker.task',
+                delegate,
+              },
+              runningMode: 'VIDEO',
+              numHands: 2,
+              minHandDetectionConfidence: 0.45,
+              minHandPresenceConfidence: 0.45,
+              minTrackingConfidence: 0.45,
+            })) as unknown as HandLandmarkerLike;
+            return { gesture: null, hand };
+          }
+        };
+
+        try {
+          const gpuSet = await createWithDelegate('GPU');
+          this.gestureRecognizer = gpuSet.gesture;
+          this.handLandmarker = gpuSet.hand;
+          this.activeDelegate = 'GPU';
+        } catch {
+          const cpuSet = await createWithDelegate('CPU');
+          this.gestureRecognizer = cpuSet.gesture;
+          this.handLandmarker = cpuSet.hand;
+          this.activeDelegate = 'CPU';
+        }
+
+        this.initialized = Boolean(this.gestureRecognizer || this.handLandmarker);
+        if (this.initialized) {
+          cachedBundle = {
+            gestureRecognizer: this.gestureRecognizer,
+            handLandmarker: this.handLandmarker,
+            delegate: this.activeDelegate,
+          };
+        }
+        return { ok: this.initialized, delegate: this.activeDelegate };
+      } catch (err) {
+        return {
+          ok: false,
+          delegate: 'CPU' as const,
+          error: err instanceof Error ? err.message : 'MediaPipe initialization failed',
+        };
+      } finally {
+        initInFlight = null;
+      }
+    })();
+
+    return initInFlight;
   }
 
   detectFrame(
@@ -145,11 +187,7 @@ export class LazyMediaPipePipeline {
   }
 
   dispose(): void {
-    this.gestureRecognizer?.close();
-    this.handLandmarker?.close();
-    this.gestureRecognizer = null;
-    this.handLandmarker = null;
-    this.initialized = false;
+    // Keep singleton MediaPipe instance warm in memory so reopening Sign Camera is instant
     this.lastTimestampMs = 0;
   }
 }

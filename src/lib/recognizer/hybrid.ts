@@ -379,51 +379,60 @@ export class HybridSignRecognizer {
         }
       }
 
-      // 2. Open palm / flat hand: carefully separate THANK-YOU vs HELLO vs STOP
+      // 2. Open palm / flat hand: carefully separate THANK-YOU vs HELLO vs STOP vs PLEASE
       const allFourUp = st1.index && st1.middle && st1.ring && st1.pinky;
+      // Forward chin-salute tilt: middle MCP drops toward horizontal/forward camera plane (common "Thank You" sign)
+      const palmHorizontalDistY = Math.abs((latest.hands[0]![9]?.[1] ?? 0) - st1.wristY) / st1.palmSize;
+      const flatTiltedForward = palmHorizontalDistY < 0.72 || ((latest.hands[0]![12]?.[2] ?? 0) < (latest.hands[0]![0]?.[2] ?? 0) - 0.04);
+
       const isThankYouGesture =
         allFourUp &&
-        ((motion.minWristY < 0.6 && motion.dyDown > 0.12) ||
-          (!st1.thumb && st1.spreadIndexMiddle < 0.28) ||
-          (st1.spreadIndexMiddle < 0.22 && st1.wristY < 0.65));
+        (flatTiltedForward ||
+          (motion.minWristY < 0.68 && motion.dyDown > 0.05) ||
+          (!st1.thumb && st1.spreadIndexMiddle < 0.34) ||
+          (st1.spreadIndexMiddle < 0.25 && st1.wristY < 0.72));
       const isHelloWave =
         allFourUp &&
         !isThankYouGesture &&
-        (motion.oscillationsX >= 1 || motion.horizontalSpan > 0.24);
+        (motion.oscillationsX >= 1 || motion.horizontalSpan > 0.26);
 
       if (isThankYouGesture) {
         addScore('THANK-YOU', 0.91);
-        addScore('PLEASE', 0.74);
+        addScore('PLEASE', 0.75);
       } else if (isHelloWave) {
         addScore('HELLO', 0.92);
         addScore('WAIT', 0.74);
       } else if (allFourUp) {
-        // Still flat/open palm offers tappable chips without spamming HELLO repeatedly
-        if (!st1.thumb) {
+        // Stationary open palm stays safely below 0.85 auto-spam so user sees HELLO, THANK-YOU, STOP as tappable chips
+        if (motion.moving && st1.wristY > 0.56) {
+          addScore('PLEASE', 0.88);
+          addScore('THANK-YOU', 0.76);
+        } else if (!st1.thumb) {
           addScore('THANK-YOU', 0.83);
           addScore('STOP', 0.78);
           addScore('HELLO', 0.72);
-        } else if (gName === 'Open_Palm' && gScore >= 0.78) {
-          addScore('HELLO', 0.84);
-          addScore('THANK-YOU', 0.76);
-          addScore('STOP', 0.72);
         } else {
-          addScore('STOP', 0.83);
-          addScore('HELLO', 0.78);
-          addScore('THANK-YOU', 0.74);
+          addScore('HELLO', 0.81);
+          addScore('THANK-YOU', 0.79);
+          addScore('STOP', 0.74);
         }
       }
 
       // 3. Other reliable MediaPipe + 3D single-hand words
       if (gName === 'Closed_Fist' && gScore >= 0.6) {
-        addScore('YES', Math.min(0.93, Math.max(0.87, gScore)));
+        if (motion.moving && st1.wristY > 0.5) {
+          addScore('SORRY', 0.88);
+          addScore('YES', 0.74);
+        } else {
+          addScore('YES', Math.min(0.92, Math.max(0.87, gScore)));
+        }
       } else if (gName === 'Thumb_Up' && gScore >= 0.6) {
-        addScore('HELP', Math.min(0.93, Math.max(0.88, gScore)));
+        addScore('HELP', Math.min(0.92, Math.max(0.88, gScore)));
         addScore('GOOD', 0.82);
       } else if (gName === 'Thumb_Down' && gScore >= 0.6) {
-        addScore('BAD', Math.min(0.93, Math.max(0.88, gScore)));
+        addScore('BAD', Math.min(0.92, Math.max(0.88, gScore)));
       } else if (gName === 'ILoveYou' && gScore >= 0.6) {
-        addScore('THANK-YOU', Math.min(0.93, Math.max(0.88, gScore)));
+        addScore('THANK-YOU', Math.min(0.92, Math.max(0.88, gScore)));
         addScore('LOVE', 0.82);
       }
 

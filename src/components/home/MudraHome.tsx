@@ -621,10 +621,11 @@ export function MudraHome() {
           />
         )}
 
-        {/* Large 3D Articulated ISL Signer */}
+        {/* Large 3D Articulated ISL Signer (pauses WebGL loop while Sign Camera is open so MediaPipe hits 20+ fps) */}
         <SignAvatar
           glossTokens={activeGlossSequence}
           captionText={latestMessage?.normalizedText}
+          paused={cameraOpen}
         />
 
         <ConversationCoach
