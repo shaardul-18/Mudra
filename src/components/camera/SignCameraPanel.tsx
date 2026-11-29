@@ -14,7 +14,11 @@ import {
 } from 'lucide-react';
 import type { Guess, LandmarkFrame } from '@/types';
 import { KNNRecognizer } from '@/lib/recognizer/knn';
-import { HybridSignRecognizer, type FingerDebugState } from '@/lib/recognizer/hybrid';
+import {
+  HybridSignRecognizer,
+  type FingerDebugState,
+  type SignRecognitionMode,
+} from '@/lib/recognizer/hybrid';
 import { MockRecognizer } from '@/lib/recognizer/mock';
 import { RecognizerSmoother } from '@/lib/recognizer/smoother';
 import { buildSentenceFromGlosses } from '@/lib/recognizer/sentenceBuilder';
@@ -26,6 +30,21 @@ import { getDictionary } from '@/lib/i18n';
 import { triggerHaptic } from '@/lib/utils/haptics';
 
 const DEMO_SIGN_WORDS = ['HELLO', 'HELP', 'DOCTOR', 'PAIN', 'WATER', 'YES', 'NO', 'THANK-YOU'];
+
+const WORD_POSE_HINTS = [
+  ['Open Palm (wave)', 'HELLO'],
+  ['Closed Fist', 'YES'],
+  ['Thumb Up', 'HELP / GOOD'],
+  ['Thumb Down', 'BAD'],
+  ['Pinch (Thumb+Index)', 'NO'],
+  ['OK Pinch (3 up)', 'OK'],
+  ['Thumb + Pinky', 'CALL'],
+  ['2 Fingers (Index+Mid)', 'DOCTOR'],
+  ['3 Fingers up', 'WATER'],
+  ['Index Wave', 'WHERE'],
+  ['2 Index Hands', 'PAIN'],
+  ['2 Open Palms', 'WHAT'],
+];
 
 const HAND_BONES: Array<[number, number]> = [
   [0, 1], [1, 2], [2, 3], [3, 4],
@@ -68,7 +87,7 @@ export function SignCameraPanel({
   const customKnnRef = useRef<KNNRecognizer | null>(null);
   const hasCustomSignsRef = useRef(false);
   const mockRef = useRef<MockRecognizer>(new MockRecognizer());
-  const smootherRef = useRef<RecognizerSmoother>(new RecognizerSmoother({ holdMs: 360, cooldownMs: 850 }));
+  const smootherRef = useRef<RecognizerSmoother>(new RecognizerSmoother({ holdMs: 580, cooldownMs: 1100 }));
   const fpsMonitorRef = useRef<FpsMonitor>(new FpsMonitor());
   const windowRef = useRef<LandmarkFrame[]>([]);
 
@@ -84,6 +103,9 @@ export function SignCameraPanel({
   const [repeatHint, setRepeatHint] = useState(false);
   const [sentenceTokens, setSentenceTokens] = useState<string[]>([]);
   const [activeSource, setActiveSource] = useState<'knn' | 'onnx' | 'mock'>('onnx');
+  const [signMode, setSignMode] = useState<SignRecognitionMode>('words');
+  const [autoAccept, setAutoAccept] = useState(true);
+  const [showGuide, setShowGuide] = useState(false);
 
   const builtSentence = useMemo(
     () => buildSentenceFromGlosses(sentenceTokens, ttsLang),
@@ -274,15 +296,16 @@ export function SignCameraPanel({
             let guesses: Guess[] = [];
             if (hybridRef.current) {
               setFingerDebug(hybridRef.current.inspectFrame(windowRef.current));
-              guesses = hybridRef.current.predict(windowRef.current, bundle.gesture);
+              guesses = hybridRef.current.predict(windowRef.current, bundle.gesture, signMode);
               setActiveSource('onnx');
             }
 
-            // Include user-recorded Custom Signs if any exist and score strongly
+            // Include user-recorded Custom Signs only when confidence is strong (>= 0.78)
             if (hasCustomSignsRef.current && customKnnRef.current) {
               const customGuesses = customKnnRef.current.predict(windowRef.current);
-              if (customGuesses[0] && customGuesses[0].confidence > (guesses[0]?.confidence ?? 0)) {
-                guesses = [...customGuesses, ...guesses].slice(0, 3);
+              const bestCustom = customGuesses[0];
+              if (bestCustom && bestCustom.confidence >= 0.78 && bestCustom.confidence > (guesses[0]?.confidence ?? 0)) {
+                guesses = [bestCustom, ...guesses].slice(0, 3);
                 setActiveSource('knn');
               }
             }
@@ -290,7 +313,7 @@ export function SignCameraPanel({
             const { smoothedTop3, committed } = smootherRef.current.update(guesses, now);
             setTop3(smoothedTop3);
 
-            if (committed?.action === 'auto_accept') {
+            if (autoAccept && committed?.action === 'auto_accept') {
               commitWord(committed.gloss);
             } else if (committed?.action === 'repeat') {
               setRepeatHint(true);
@@ -308,7 +331,7 @@ export function SignCameraPanel({
 
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [open, demoMode, commitWord, onLandmarkFrame]);
+  }, [open, demoMode, signMode, autoAccept, commitWord, onLandmarkFrame]);
 
   if (!open) return null;
 
@@ -317,20 +340,20 @@ export function SignCameraPanel({
       role="dialog"
       aria-modal="true"
       aria-label={dict.signButton}
-      className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-end justify-center"
+      className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end justify-center"
     >
-      <div className="w-full max-w-xl rounded-t-3xl bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-700 p-3.5 pb-[calc(0.85rem+env(safe-area-inset-bottom))] max-h-[94dvh] overflow-y-auto space-y-3">
+      <div className="w-full max-w-xl rounded-t-3xl bg-[#12141A] border-t border-[#262B38] p-3.5 pb-[calc(0.85rem+env(safe-area-inset-bottom))] max-h-[94dvh] overflow-y-auto space-y-2.5 text-slate-100">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 flex-wrap">
-            <h2 className="text-base font-bold text-slate-900 dark:text-white">
+            <h2 className="text-base font-bold text-white">
               {dict.signButton}
             </h2>
-            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
+            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#1B1F29] border border-[#262B38] text-slate-300">
               {demoMode ? 'Demo recognizer' : delegateInfo}
               {fps > 0 && !demoMode ? ` · ${fps} fps` : ''}
             </span>
             {handDetected && !demoMode && (
-              <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800">
+              <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-400/20 text-emerald-300 border border-emerald-400/30">
                 Hand tracked
               </span>
             )}
@@ -340,11 +363,93 @@ export function SignCameraPanel({
             type="button"
             onClick={onClose}
             aria-label="Close sign camera"
-            className="min-h-[48px] min-w-[48px] rounded-xl flex items-center justify-center text-slate-600 dark:text-slate-300"
+            className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-slate-400 hover:bg-[#1B1F29]"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
+
+        {/* Mode & Stability Controls: ISL Words vs A-Z Spell vs Demo + Auto-add + Pose Guide */}
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="inline-flex rounded-xl bg-[#090A0D] border border-[#262B38] p-0.5 text-[11px] font-bold">
+            <button
+              type="button"
+              onClick={() => {
+                setDemoMode(false);
+                setSignMode('words');
+                smootherRef.current.reset();
+              }}
+              className={`min-h-[34px] px-2.5 rounded-lg transition-colors ${
+                !demoMode && signMode === 'words'
+                  ? 'bg-emerald-400 text-[#042F2E]'
+                  : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              ISL Words
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setDemoMode(false);
+                setSignMode('spell');
+                smootherRef.current.reset();
+              }}
+              className={`min-h-[34px] px-2.5 rounded-lg transition-colors ${
+                !demoMode && signMode === 'spell'
+                  ? 'bg-sky-400 text-slate-950'
+                  : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              A–Z Spell
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setDemoMode(!demoMode);
+                smootherRef.current.reset();
+              }}
+              className={`min-h-[34px] px-2.5 rounded-lg transition-colors ${
+                demoMode
+                  ? 'bg-amber-400 text-slate-950'
+                  : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              Demo
+            </button>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setAutoAccept((a) => !a)}
+              className={`min-h-[34px] px-2.5 rounded-xl border text-[11px] font-semibold ${
+                autoAccept
+                  ? 'bg-emerald-400/15 border-emerald-400/40 text-emerald-300'
+                  : 'bg-[#181B23] border-[#262B38] text-slate-400'
+              }`}
+            >
+              Auto-add {autoAccept ? 'ON' : 'OFF'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowGuide((g) => !g)}
+              className="min-h-[34px] px-2.5 rounded-xl bg-[#181B23] border border-[#262B38] text-[11px] font-semibold text-sky-300"
+            >
+              {showGuide ? 'Hide Signs' : '? Signs'}
+            </button>
+          </div>
+        </div>
+
+        {showGuide && (
+          <div className="rounded-2xl border border-[#262B38] bg-[#181B23] p-2.5 grid grid-cols-2 gap-1.5 text-[11px]">
+            {WORD_POSE_HINTS.map(([pose, label]) => (
+              <div key={pose} className="flex items-center justify-between gap-1 px-2 py-1 rounded-lg bg-[#12141A]">
+                <span className="text-slate-400 truncate">{pose}</span>
+                <span className="font-bold text-emerald-300 shrink-0">{label}</span>
+              </div>
+            ))}
+          </div>
+        )}
 
         {/* Video + Full 21-point Hand Skeleton Overlay */}
         <div className="relative rounded-2xl overflow-hidden bg-slate-950 aspect-[4/3] max-h-[250px] w-full flex items-center justify-center">
@@ -406,15 +511,15 @@ export function SignCameraPanel({
         </div>
 
         {modelWarning && (
-          <div className="rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-700 px-3 py-2 text-xs text-amber-900 dark:text-amber-200 flex items-center gap-2">
+          <div className="rounded-xl bg-amber-500/15 border border-amber-500/40 px-3 py-2 text-xs text-amber-200 flex items-center gap-2">
             <AlertTriangle className="w-4 h-4 shrink-0" />
             <span>{modelWarning}</span>
           </div>
         )}
 
         {demoMode && (
-          <div className="rounded-xl border border-amber-300 bg-amber-50 dark:bg-amber-950/40 p-2.5 space-y-2">
-            <div className="flex items-center justify-between text-xs font-bold text-amber-900 dark:text-amber-200">
+          <div className="rounded-2xl border border-amber-500/35 bg-amber-500/10 p-2.5 space-y-2">
+            <div className="flex items-center justify-between text-xs font-bold text-amber-200">
               <span className="flex items-center gap-1">
                 <Sparkles className="w-4 h-4" /> Demo mode active
               </span>
@@ -424,7 +529,7 @@ export function SignCameraPanel({
                   mockRef.current.advanceScene();
                   setTop3(mockRef.current.predict([]));
                 }}
-                className="min-h-[48px] px-2.5 rounded-lg bg-amber-400 text-slate-950 font-bold"
+                className="min-h-[44px] px-3 rounded-xl bg-amber-400 text-slate-950 font-bold"
               >
                 Next demo sign
               </button>
@@ -435,7 +540,7 @@ export function SignCameraPanel({
                   key={w}
                   type="button"
                   onClick={() => commitWord(w)}
-                  className="min-h-[48px] px-3 rounded-xl bg-white dark:bg-slate-800 border border-amber-300 dark:border-amber-700 text-xs font-bold"
+                  className="min-h-[44px] px-3 rounded-xl bg-[#181B23] border border-amber-500/40 text-amber-200 text-xs font-bold hover:border-amber-300"
                 >
                   +{w}
                 </button>
@@ -461,37 +566,37 @@ export function SignCameraPanel({
                   key={letter}
                   className={`w-7 h-7 rounded-lg flex items-center justify-center ${
                     active
-                      ? 'bg-emerald-600 text-white'
-                      : 'bg-slate-200 dark:bg-slate-800 text-slate-500'
+                      ? 'bg-emerald-400 text-[#042F2E]'
+                      : 'bg-[#1B1F29] text-slate-400 border border-[#262B38]'
                   }`}
                 >
                   {letter}
                 </span>
               ))}
               {fingerDebug.pinch && (
-                <span className="px-2 py-1 rounded-lg bg-indigo-100 text-indigo-800">Pinch</span>
+                <span className="px-2 py-1 rounded-lg bg-sky-400/20 text-sky-300 border border-sky-400/30">Pinch</span>
               )}
               {fingerDebug.twoHands && (
-                <span className="px-2 py-1 rounded-lg bg-sky-100 text-sky-800">2-Hand</span>
+                <span className="px-2 py-1 rounded-lg bg-emerald-400/20 text-emerald-300 border border-emerald-400/30">2-Hand</span>
               )}
               {fingerDebug.moving && (
-                <span className="px-2 py-1 rounded-lg bg-amber-100 text-amber-800">Motion</span>
+                <span className="px-2 py-1 rounded-lg bg-amber-400/20 text-amber-300 border border-amber-400/30">Motion</span>
               )}
             </div>
           )}
 
-          <div className="flex items-center justify-between text-xs text-slate-600 dark:text-slate-300">
-            <span>Hold sign ~0.4s (≥85% auto-adds, or tap any guess)</span>
+          <div className="flex items-center justify-between text-xs text-slate-400">
+            <span>Hold steady ~0.6s (≥85% auto-adds, or tap chip)</span>
             {repeatHint && (
-              <span className="font-bold text-rose-600 dark:text-rose-400">
+              <span className="font-bold text-rose-400">
                 {dict.pleaseRepeat}
               </span>
             )}
           </div>
           <div className="grid grid-cols-3 gap-2">
             {top3.length === 0 ? (
-              <div className="col-span-3 text-center text-xs text-slate-500 py-2">
-                {handDetected ? 'Analyzing hand shape...' : 'Waiting for hand in frame...'}
+              <div className="col-span-3 text-center text-xs text-slate-400 py-2">
+                {handDetected ? 'Hold hand steady...' : 'Waiting for hand in frame...'}
               </div>
             ) : (
               top3.map((g, idx) => (
@@ -501,10 +606,10 @@ export function SignCameraPanel({
                   onClick={() => commitWord(g.gloss)}
                   className={`min-h-[52px] px-2 rounded-xl border text-xs font-bold flex flex-col items-center justify-center transition-colors ${
                     g.confidence >= 0.85
-                      ? 'bg-emerald-600 text-white border-emerald-700'
+                      ? 'bg-emerald-400 text-[#042F2E] border-emerald-300'
                       : g.confidence >= 0.5
-                        ? 'bg-indigo-50 dark:bg-indigo-950/60 border-indigo-300 dark:border-indigo-700 text-indigo-900 dark:text-indigo-100'
-                        : 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-500'
+                        ? 'bg-[#181B23] border-sky-400/50 text-sky-200'
+                        : 'bg-[#181B23] border-[#262B38] text-slate-400'
                   }`}
                 >
                   <span>{g.gloss}</span>
@@ -516,16 +621,16 @@ export function SignCameraPanel({
         </div>
 
         {/* Sentence Builder + Speak TTS */}
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 p-3 space-y-2">
+        <div className="rounded-2xl border border-[#262B38] bg-[#181B23] p-3 space-y-2">
           <div className="flex items-center justify-between gap-2">
             <div className="flex flex-wrap gap-1.5 min-h-[32px] items-center">
               {sentenceTokens.length === 0 ? (
-                <span className="text-xs text-slate-500">Signed words appear here...</span>
+                <span className="text-xs text-slate-400">Signed words appear here...</span>
               ) : (
                 sentenceTokens.map((t, i) => (
                   <span
                     key={`${t}-${i}`}
-                    className="px-2.5 py-0.5 rounded-lg bg-indigo-700 text-white text-xs font-bold"
+                    className="px-2.5 py-0.5 rounded-lg bg-sky-400 text-slate-950 text-xs font-bold"
                   >
                     {t}
                   </span>
@@ -537,14 +642,14 @@ export function SignCameraPanel({
               onClick={() => setSentenceTokens((prev) => prev.slice(0, -1))}
               disabled={sentenceTokens.length === 0}
               aria-label="Remove last word"
-              className="min-h-[48px] min-w-[48px] rounded-xl flex items-center justify-center text-slate-600 dark:text-slate-300 disabled:opacity-40"
+              className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-slate-300 disabled:opacity-35"
             >
               <Delete className="w-5 h-5" />
             </button>
           </div>
 
           {builtSentence && (
-            <p className="text-sm font-semibold text-slate-900 dark:text-white">
+            <p className="text-sm font-semibold text-white">
               &ldquo;{builtSentence}&rdquo; ({ttsLang})
             </p>
           )}
@@ -554,7 +659,7 @@ export function SignCameraPanel({
               type="button"
               onClick={() => setSentenceTokens([])}
               disabled={sentenceTokens.length === 0}
-              className="min-h-[48px] rounded-xl border border-slate-300 dark:border-slate-600 text-xs font-bold text-slate-700 dark:text-slate-200 disabled:opacity-40"
+              className="min-h-[48px] rounded-xl border border-[#262B38] bg-[#12141A] text-xs font-bold text-slate-200 disabled:opacity-35"
             >
               Clear
             </button>
@@ -566,7 +671,7 @@ export function SignCameraPanel({
                 setSentenceTokens([]);
                 onClose();
               }}
-              className="min-h-[48px] rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-40"
+              className="min-h-[48px] rounded-xl bg-emerald-400 hover:bg-emerald-300 text-[#042F2E] text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-35"
             >
               <Volume2 className="w-4 h-4" />
               <Check className="w-4 h-4" />

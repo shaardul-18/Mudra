@@ -23,11 +23,83 @@ const LANG_TO_WHISPER: Record<LanguageCode, string> = {
   'or-IN': 'hindi',
 };
 
+const WHISPER_HALLUCINATIONS = new Set([
+  'thank you',
+  'thank you.',
+  'thanks for watching',
+  'thanks for watching.',
+  'you',
+  '.',
+  '...',
+  'bye',
+  'bye.',
+  'subtitles by',
+]);
+
+/**
+ * Cleanly preconditions 16kHz PCM audio for Whisper:
+ * 1. Removes DC offset from laptop soundcards.
+ * 2. Trims leading/trailing silence (with 160ms pad).
+ * 3. Peak/RMS normalizes quiet speech up to 12x (capped at 0.85) so whisper-base transcribes clearly.
+ */
+export function preprocessAudioForAsr(raw: Float32Array, sampleRate = 16000): Float32Array {
+  if (raw.length === 0) return raw;
+
+  // 1. DC offset removal
+  let mean = 0;
+  for (let i = 0; i < raw.length; i++) mean += raw[i]!;
+  mean /= raw.length;
+
+  const centered = new Float32Array(raw.length);
+  let peak = 0;
+  for (let i = 0; i < raw.length; i++) {
+    const v = raw[i]! - mean;
+    centered[i] = v;
+    const abs = Math.abs(v);
+    if (abs > peak) peak = abs;
+  }
+
+  if (peak < 1e-4) return centered;
+
+  // 2. Trim leading & trailing silence relative to speech peak
+  const threshold = Math.max(0.005, peak * 0.08);
+  let start = 0;
+  while (start < centered.length && Math.abs(centered[start]!) < threshold) {
+    start++;
+  }
+  let end = centered.length - 1;
+  while (end > start && Math.abs(centered[end]!) < threshold) {
+    end--;
+  }
+
+  const pad = Math.round(sampleRate * 0.16);
+  const trimStart = Math.max(0, start - pad);
+  const trimEnd = Math.min(centered.length, end + pad + 1);
+  const trimmed =
+    trimEnd > trimStart + Math.round(sampleRate * 0.2)
+      ? centered.subarray(trimStart, trimEnd)
+      : centered;
+
+  // 3. Peak-normalize quiet laptop mics (cap gain at 12x so room hiss isn't over-amplified)
+  let trimmedPeak = 0;
+  for (let i = 0; i < trimmed.length; i++) {
+    const a = Math.abs(trimmed[i]!);
+    if (a > trimmedPeak) trimmedPeak = a;
+  }
+  const gain = trimmedPeak > 1e-4 ? Math.min(12, 0.85 / trimmedPeak) : 1;
+
+  const normalized = new Float32Array(trimmed.length);
+  for (let i = 0; i < trimmed.length; i++) {
+    normalized[i] = Math.max(-1, Math.min(1, trimmed[i]! * gain));
+  }
+  return normalized;
+}
+
 async function getWhisperPipeline(onStatus?: (msg: string) => void): Promise<AsrPipeline> {
   if (cachedPipeline) return cachedPipeline;
   if (!pipelinePromise) {
     pipelinePromise = (async () => {
-      onStatus?.('Loading on-device Whisper speech model (first time only)...');
+      onStatus?.('Loading Whisper Base speech model (first time only)...');
       const { pipeline, env } = await import('@huggingface/transformers');
       env.allowLocalModels = false;
       const wasmEnv = (
@@ -38,11 +110,16 @@ async function getWhisperPipeline(onStatus?: (msg: string) => void): Promise<Asr
       if (wasmEnv) {
         wasmEnv.wasmPaths = '/onnx/';
       }
-      const asr = await pipeline('automatic-speech-recognition', 'Xenova/whisper-tiny', {
-        dtype: 'q8',
+
+      // Whisper Base with fp32 encoder + q8 decoder is dramatically more accurate than tiny-q8
+      const asr = await pipeline('automatic-speech-recognition', 'Xenova/whisper-base', {
+        dtype: {
+          encoder_model: 'fp32',
+          decoder_model_merged: 'q8',
+        },
         progress_callback: (info: { status?: string; progress?: number }) => {
           if (info?.status === 'progress' && typeof info.progress === 'number') {
-            onStatus?.(`Loading Whisper speech model (${Math.round(info.progress)}%)...`);
+            onStatus?.(`Loading Whisper Base (${Math.round(info.progress)}%)...`);
           }
         },
       });
@@ -69,20 +146,21 @@ async function decodeTo16kMono(blob: Blob): Promise<Float32Array> {
     src.connect(offline.destination);
     src.start(0);
     const rendered = await offline.startRendering();
-    return rendered.getChannelData(0);
+    return preprocessAudioForAsr(rendered.getChannelData(0), targetRate);
   } finally {
     await ctx.close().catch(() => undefined);
   }
 }
 
 /**
- * Universal browser MediaRecorder + on-device Whisper WASM transcriber.
- * Uses a single clean getUserMedia stream (zero driver conflict) and live RMS level meter.
+ * Universal browser MediaRecorder + on-device Whisper Base WASM transcriber.
+ * Preconditions PCM audio (DC-offset removal, silence trim, gain normalization)
+ * so laptop & phone microphones transcribe reliably without external STT APIs.
  */
 export class LocalWhisperProvider implements SpeechProvider {
   readonly id = 'webspeech' as const;
-  readonly label = 'Mic Recorder (Whisper)';
-  confidence = 0.88;
+  readonly label = 'Whisper Base';
+  confidence = 0.89;
 
   onPartial: ((event: SpeechResultEvent) => void) | null = null;
   onFinal: ((event: SpeechResultEvent) => void) | null = null;
@@ -168,11 +246,11 @@ export class LocalWhisperProvider implements SpeechProvider {
     this.recorder.onstop = async () => {
       const mime = this.recorder?.mimeType || 'audio/webm';
       const blob = new Blob(this.chunks, { type: mime });
-      const hadSignal = this.peakLevel > 0.02;
+      const hadSignal = this.peakLevel > 0.015;
       this.cleanup();
 
       if (blob.size < 300) {
-        this.onError?.({ code: 'no-speech', message: 'Recording too short — hold/speak longer' });
+        this.onError?.({ code: 'no-speech', message: 'Recording too short — speak for ~1s' });
         return;
       }
 
@@ -185,8 +263,8 @@ export class LocalWhisperProvider implements SpeechProvider {
       }
 
       this.onPartial?.({
-        text: 'Transcribing your voice...',
-        confidence: 0.9,
+        text: 'Transcribing with Whisper Base...',
+        confidence: 0.89,
         isFinal: false,
         provider: 'webspeech',
       });
@@ -196,7 +274,7 @@ export class LocalWhisperProvider implements SpeechProvider {
         const asr = await getWhisperPipeline((msg) => {
           this.onPartial?.({
             text: msg,
-            confidence: 0.9,
+            confidence: 0.89,
             isFinal: false,
             provider: 'webspeech',
           });
@@ -206,23 +284,25 @@ export class LocalWhisperProvider implements SpeechProvider {
           task: 'transcribe',
         });
         const text = (result.text ?? '')
-          .replace(/\[BLANK_AUDIO\]/gi, '')
+          .replace(/\[.*?\]|\(.*?\)/g, '')
           .trim();
-        if (text) {
+
+        const lowered = text.toLowerCase();
+        if (text && !WHISPER_HALLUCINATIONS.has(lowered)) {
           this.onFinal?.({
             text,
-            confidence: 0.88,
+            confidence: 0.89,
             isFinal: true,
             provider: 'webspeech',
           });
         } else {
-          this.onError?.({ code: 'no-speech', message: 'Could not recognize words clearly' });
+          this.onError?.({ code: 'no-speech', message: 'Could not recognize words clearly — try speaking closer' });
         }
       } catch {
         pipelinePromise = null;
         this.onError?.({
           code: 'network',
-          message: 'Could not load Whisper speech model — type below or check internet for first download',
+          message: 'Could not load Whisper Base model — use Browser Speech or type below',
         });
       }
     };
@@ -249,6 +329,6 @@ export class LocalWhisperProvider implements SpeechProvider {
       this.audioCtx.close().catch(() => undefined);
       this.audioCtx = null;
     }
-    this.onLevel?.(0);
+    this.recorder = null;
   }
 }

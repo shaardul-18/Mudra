@@ -107,7 +107,8 @@ All environment variables are listed in [`.env.example`](.env.example) with plac
 
 | Variable | Purpose | Fallback when `"Key not set"` |
 |---|---|---|
-| `NEXT_PUBLIC_WISPR_ENABLED`, `WISPR_FLOW_API_URL`, `WISPR_FLOW_API_KEY` | Optional Wispr Flow STT proxy (`/api/speech/wispr`) | `WebSpeech` -> `LocalWhisper` -> `Typed` |
+| `GROQ_API_KEY`, `GROQ_STT_MODEL` | Optional fast cloud STT (`whisper-large-v3-turbo` via `/api/speech/groq`) | `WebSpeech` -> `Whisper Base` -> `Typed` |
+| `NEXT_PUBLIC_WISPR_ENABLED`, `WISPR_FLOW_API_URL`, `WISPR_FLOW_API_KEY` | Legacy optional Wispr Flow STT proxy (`/api/speech/wispr`) | Falls back locally |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | Optional LLM normalization & glossing | Deterministic offline rules (`src/lib/nlp`, `src/lib/gloss`) |
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Optional cloud sync & Realtime rooms | Dexie (`IndexedDB`) + `BroadcastChannel` |
 | `NEXT_PUBLIC_PEERJS_HOST`, `NEXT_PUBLIC_PEERJS_PORT`, `NEXT_PUBLIC_PEERJS_PATH` | Optional PeerJS signaling server | Local room transcript sync |

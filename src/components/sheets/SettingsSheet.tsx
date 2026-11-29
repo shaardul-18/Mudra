@@ -19,6 +19,7 @@ import { isSupabaseConfigured } from '@/lib/db/supabase';
 import { isPeerServerConfigured } from '@/lib/transport/peerAudio';
 
 interface ServiceKeyStatus {
+  groq: boolean;
   wispr: boolean;
   llm: boolean;
   supabase: boolean;
@@ -51,6 +52,7 @@ export function SettingsSheet({
   const dict = getDictionary(uiLang);
 
   const [services, setServices] = useState<ServiceKeyStatus>({
+    groq: false,
     wispr: false,
     llm: false,
     supabase: isSupabaseConfigured(),
@@ -279,7 +281,7 @@ export function SettingsSheet({
           </p>
           <div className="grid grid-cols-2 gap-1.5 text-[11px]">
             {[
-              { name: 'Wispr Flow', ok: services.wispr, fallback: 'Local mic' },
+              { name: 'Groq Whisper (STT)', ok: services.groq || services.wispr, fallback: 'Local mic' },
               { name: 'Gemini LLM', ok: services.llm, fallback: 'Offline rules' },
               { name: 'Supabase', ok: services.supabase, fallback: 'Local Dexie' },
               { name: 'PeerJS', ok: services.peerjs, fallback: 'Local sync' },

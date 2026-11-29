@@ -118,5 +118,23 @@ describe('Biomechanical features & Trained ISL MLP', () => {
     }));
     const where = hybrid.predict(waveFrames);
     expect(where[0]?.gloss).toBe('WHERE');
+
+    // Words mode never leaks single alphabet letters; Spell mode predicts letters cleanly
+    const lHand = makeRealLikeHand([1, 1, 0.05, 0.05, 0.05], 1.2);
+    const spellL = hybrid.predict([{ t: 0, hands: [lHand] }], null, 'spell');
+    expect(spellL[0]?.gloss).toBe('L');
+
+    // Fast non-wave motion transition suppresses auto-accept (>=0.85) to avoid random garbage emits
+    const jumpCall1 = callHand;
+    const jumpCall2 = callHand.map(([x, y, z]) => [x! + 0.08, y!, z!]);
+    const transitionCall = hybrid.predict(
+      [
+        { t: 0, hands: [jumpCall1] },
+        { t: 40, hands: [jumpCall2] },
+      ],
+      null,
+      'words'
+    );
+    expect(transitionCall[0]?.confidence ?? 0).toBeLessThan(0.85);
   });
 });

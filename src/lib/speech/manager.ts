@@ -1,4 +1,5 @@
 import type { LanguageCode, ProviderId } from '@/types';
+import { GroqWhisperProvider } from './groq';
 import { WisprFlowProvider } from './wispr';
 import { WebSpeechProvider } from './webspeech';
 import { LocalWhisperProvider } from './whisperLocal';
@@ -10,6 +11,7 @@ export const LOW_SPEECH_CONFIDENCE_THRESHOLD = 0.6;
 export type PreferredVoiceEngine = 'auto' | 'whisper' | 'browser';
 
 export class SpeechManager {
+  readonly groq = new GroqWhisperProvider();
   readonly wispr = new WisprFlowProvider();
   readonly webspeech = new WebSpeechProvider();
   readonly localWhisper = new LocalWhisperProvider();
@@ -34,29 +36,30 @@ export class SpeechManager {
     this.preferredEngine = mode;
   }
 
+  private getCandidates(): SpeechProvider[] {
+    if (this.preferredEngine === 'whisper') {
+      return [this.groq, this.localWhisper, this.webspeech, this.wispr, this.typed];
+    }
+    if (this.preferredEngine === 'browser') {
+      return [this.webspeech, this.groq, this.localWhisper, this.typed];
+    }
+    // Default 'auto': fastest configured cloud (Groq Whisper) -> Browser Web Speech -> On-device Whisper Base -> optional Wispr -> Typed
+    return [this.groq, this.webspeech, this.localWhisper, this.wispr, this.typed];
+  }
+
   async resolveBestProvider(): Promise<SpeechProvider> {
-    if (await this.wispr.isAvailable()) {
-      this.activeProvider = this.wispr;
-      return this.wispr;
-    }
-    if (this.preferredEngine === 'whisper' && (await this.localWhisper.isAvailable())) {
-      this.activeProvider = this.localWhisper;
-      return this.localWhisper;
-    }
-    if (await this.webspeech.isAvailable()) {
-      this.activeProvider = this.webspeech;
-      return this.webspeech;
-    }
-    if (await this.localWhisper.isAvailable()) {
-      this.activeProvider = this.localWhisper;
-      return this.localWhisper;
+    for (const candidate of this.getCandidates()) {
+      if (await candidate.isAvailable()) {
+        this.activeProvider = candidate;
+        return candidate;
+      }
     }
     this.activeProvider = this.typed;
     return this.typed;
   }
 
   /**
-   * Starts speech capture deterministically on a single selected provider (no async racing or mid-click flicker).
+   * Starts speech capture deterministically with automatic failover if Web Speech hits network/unavailable.
    */
   async startListening(
     lang: LanguageCode,
@@ -68,10 +71,7 @@ export class SpeechManager {
       onLevel?: (rms: number) => void;
     }
   ): Promise<ProviderId> {
-    const candidates: SpeechProvider[] =
-      this.preferredEngine === 'whisper'
-        ? [this.wispr, this.localWhisper, this.webspeech, this.typed]
-        : [this.wispr, this.webspeech, this.localWhisper, this.typed];
+    const candidates = this.getCandidates();
 
     for (const candidate of candidates) {
       const ok = await candidate.isAvailable();
@@ -79,13 +79,31 @@ export class SpeechManager {
 
       candidate.onPartial = handlers.onPartial;
       candidate.onFinal = handlers.onFinal;
-      candidate.onError = handlers.onError;
+      candidate.onError = (err) => {
+        // If browser WebSpeech hits a network or service error, automatically promote Whisper Base for next capture
+        if (
+          candidate === this.webspeech &&
+          (err.code === 'network' || err.code === 'unavailable')
+        ) {
+          this.preferredEngine = 'whisper';
+          this.activeProvider = this.localWhisper;
+          handlers.onProviderSelected(this.localWhisper.id, this.localWhisper.label);
+          handlers.onError({
+            code: err.code,
+            message: 'Browser speech unreachable — switched mic to Whisper Base. Tap Speak again.',
+          });
+          return;
+        }
+        handlers.onError(err);
+      };
 
       try {
         this.activeProvider = candidate;
         handlers.onProviderSelected(candidate.id, candidate.label);
         if (candidate === this.localWhisper) {
           this.localWhisper.onLevel = handlers.onLevel ?? null;
+        } else if (candidate === this.groq) {
+          this.groq.onLevel = handlers.onLevel ?? null;
         }
         await candidate.start(lang);
         return candidate.id;

@@ -465,16 +465,16 @@ export function MudraHome() {
             }}
             title={
               activeProvider === 'wispr'
-                ? 'Wispr Flow active'
-                : 'Wispr key not set — falling back to local browser speech'
+                ? `${activeProviderLabel} active`
+                : 'Cloud STT key not set — using local Browser Speech / Whisper Base (tap to switch)'
             }
             className="min-h-[34px] px-2.5 rounded-full bg-[#12141A] border border-[#262B38] text-[10px] sm:text-[11px] font-semibold text-slate-300 whitespace-nowrap hover:border-sky-400/60"
           >
             {voiceMode === 'whisper'
-              ? 'Mic: Whisper (Local)'
+              ? 'Mic: Whisper Base (Tap)'
               : activeProvider === 'wispr'
-                ? 'Mic: Wispr Flow'
-                : `${activeProviderLabel} · Wispr key not set`}
+                ? `Mic: ${activeProviderLabel}`
+                : `Mic: ${activeProviderLabel} · Key not set`}
           </button>
         </div>
 
