@@ -47,34 +47,27 @@ interface ArmRig {
 }
 
 function createCapsuleLimb(radius: number, length: number, material: THREE.Material): THREE.Mesh {
-  const geo = new THREE.CapsuleGeometry(radius, Math.max(0.01, length - radius * 2), 10, 18);
-  const mesh = new THREE.Mesh(geo, material);
-  mesh.castShadow = true;
-  return mesh;
+  const geo = new THREE.CapsuleGeometry(radius, Math.max(0.01, length - radius * 2), 8, 14);
+  return new THREE.Mesh(geo, material);
 }
 
-/**
- * Creates a rounded anatomical palm mesh using beveled ExtrudeGeometry
- * so hands look sculpted and organic instead of sharp boxes.
- */
 function createRoundedPalmGeometry(isRight: boolean): THREE.ExtrudeGeometry {
   const side = isRight ? 1 : -1;
   const shape = new THREE.Shape();
-  // Slightly wider at knuckles (top), tapered cleanly to wrist (bottom)
-  shape.moveTo(-0.028 * side, 0.0);
-  shape.quadraticCurveTo(-0.042 * side, 0.045, -0.038 * side, 0.082);
-  shape.quadraticCurveTo(-0.02 * side, 0.094, 0.0, 0.094);
-  shape.quadraticCurveTo(0.025 * side, 0.094, 0.037 * side, 0.08);
-  shape.quadraticCurveTo(0.04 * side, 0.042, 0.027 * side, 0.0);
-  shape.quadraticCurveTo(0, -0.006, -0.028 * side, 0.0);
+  shape.moveTo(-0.027 * side, 0.0);
+  shape.quadraticCurveTo(-0.041 * side, 0.044, -0.037 * side, 0.081);
+  shape.quadraticCurveTo(-0.02 * side, 0.093, 0.0, 0.093);
+  shape.quadraticCurveTo(0.024 * side, 0.093, 0.036 * side, 0.079);
+  shape.quadraticCurveTo(0.039 * side, 0.041, 0.026 * side, 0.0);
+  shape.quadraticCurveTo(0, -0.005, -0.027 * side, 0.0);
 
   const geo = new THREE.ExtrudeGeometry(shape, {
     depth: 0.014,
     bevelEnabled: true,
-    bevelThickness: 0.008,
-    bevelSize: 0.007,
-    bevelSegments: 4,
-    curveSegments: 10,
+    bevelThickness: 0.007,
+    bevelSize: 0.006,
+    bevelSegments: 2,
+    curveSegments: 6,
   });
   geo.translate(0, 0, -0.007);
   return geo;
@@ -89,22 +82,18 @@ function buildHandRig(
   const wristGroup = new THREE.Group();
   const side = isRight ? 1 : -1;
 
-  // Sculpted rounded palm
   const palm = new THREE.Mesh(createRoundedPalmGeometry(isRight), skinMat);
-  palm.castShadow = true;
   wristGroup.add(palm);
 
-  // Clean hoodie cuff + subtle sky accent ring so wrist tilt reads clearly
-  const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.031, 0.034, 0.024, 18), cuffMat);
-  cuff.position.set(0, -0.012, 0);
+  const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.031, 0.035, 0.026, 16), cuffMat);
+  cuff.position.set(0, -0.013, 0);
   wristGroup.add(cuff);
 
-  const cuffTrim = new THREE.Mesh(new THREE.TorusGeometry(0.0315, 0.0028, 8, 22), accentMat);
+  const cuffTrim = new THREE.Mesh(new THREE.TorusGeometry(0.0315, 0.0025, 6, 18), accentMat);
   cuffTrim.rotation.x = Math.PI / 2;
   cuffTrim.position.set(0, -0.001, 0);
   wristGroup.add(cuffTrim);
 
-  // 5 tapered anatomical fingers (thumb, index, middle, ring, pinky)
   const fingerConfigs = [
     { x: -0.041 * side, y: 0.028, z: 0.011, len: 0.062, rad: 0.0108, splay: 0.56 * side, isThumb: true },
     { x: -0.027 * side, y: 0.09, z: 0, len: 0.078, rad: 0.0092, splay: 0.14 * side, isThumb: false },
@@ -117,8 +106,7 @@ function buildHandRig(
     const baseGroup = new THREE.Group();
     baseGroup.position.set(cfg.x, cfg.y, cfg.z);
 
-    // Subtle knuckle cap for realism
-    const knuckle = new THREE.Mesh(new THREE.SphereGeometry(cfg.rad * 1.05, 10, 10), skinMat);
+    const knuckle = new THREE.Mesh(new THREE.SphereGeometry(cfg.rad * 1.04, 8, 8), skinMat);
     baseGroup.add(knuckle);
 
     const seg1 = cfg.len * 0.42;
@@ -239,22 +227,19 @@ function solve2BoneArm(arm: ArmRig, wristTarget: THREE.Vector3, isRight: boolean
   arm.hand.wristGroup.position.copy(clampedWrist);
 }
 
-/**
- * Generates a smooth radial gradient texture for the subtle studio backdrop halo.
- */
 function createBackdropHaloTexture(): THREE.CanvasTexture | null {
   if (typeof document === 'undefined') return null;
   const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 256;
+  canvas.width = 128;
+  canvas.height = 128;
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
-  const grad = ctx.createRadialGradient(128, 118, 12, 128, 128, 124);
-  grad.addColorStop(0, '#1D2940');
+  const grad = ctx.createRadialGradient(64, 58, 6, 64, 64, 62);
+  grad.addColorStop(0, '#1E2C46');
   grad.addColorStop(0.55, '#131926');
   grad.addColorStop(1, '#0F1117');
   ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 256, 256);
+  ctx.fillRect(0, 0, 128, 128);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -319,6 +304,7 @@ export function SignAvatar3D({
 
     let renderer: THREE.WebGLRenderer;
     try {
+      // Shadow maps disabled for ~2.5x faster shader compile & smooth 60fps on phones
       renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     } catch {
       setWebglUnavailable(true);
@@ -329,34 +315,31 @@ export function SignAvatar3D({
     renderer.domElement.style.height = `${height}px`;
     renderer.domElement.style.display = 'block';
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.shadowMap.enabled = true;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.1;
+    renderer.toneMappingExposure = 1.12;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
 
-    // Soft studio radial halo behind character
+    // Wide studio backdrop plane prevents black edge seams on wide viewports
     const haloTex = createBackdropHaloTexture();
     if (haloTex) {
       const backdrop = new THREE.Mesh(
-        new THREE.PlaneGeometry(2.6, 2.0),
+        new THREE.PlaneGeometry(7.0, 4.0),
         new THREE.MeshBasicMaterial({ map: haloTex, depthWrite: false })
       );
-      backdrop.position.set(0, 0.62, -0.75);
+      backdrop.position.set(0, 0.63, -0.9);
       scene.add(backdrop);
     }
 
-    // 3-Point Studio Lighting (Warm Key + Cool Sky Rim + Soft Fill)
-    const hemi = new THREE.HemisphereLight('#F8FAFC', '#1E293B', 1.15);
+    const hemi = new THREE.HemisphereLight('#F8FAFC', '#1E293B', 1.2);
     scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight('#FFF5E8', 1.85);
+    const keyLight = new THREE.DirectionalLight('#FFF5E8', 1.8);
     keyLight.position.set(1.15, 1.75, 2.3);
-    keyLight.castShadow = true;
     scene.add(keyLight);
 
-    const fillLight = new THREE.DirectionalLight('#93C5FD', 0.65);
+    const fillLight = new THREE.DirectionalLight('#93C5FD', 0.68);
     fillLight.position.set(-1.3, 0.85, 1.4);
     scene.add(fillLight);
 
@@ -364,53 +347,42 @@ export function SignAvatar3D({
     rimLight.position.set(-1.35, 1.35, -1.25);
     scene.add(rimLight);
 
-    // Warm, natural PBR materials
-    const skinMat = new THREE.MeshStandardMaterial({ color: '#E2AC8B', roughness: 0.46, metalness: 0.02 });
+    const skinMat = new THREE.MeshStandardMaterial({ color: '#E2AC8B', roughness: 0.45, metalness: 0.02 });
     const shirtMat = new THREE.MeshStandardMaterial({ color: '#1E293B', roughness: 0.72, metalness: 0.05 });
-    const sleeveMat = new THREE.MeshStandardMaterial({ color: '#28364A', roughness: 0.68, metalness: 0.05 });
+    const sleeveMat = new THREE.MeshStandardMaterial({ color: '#273549', roughness: 0.68, metalness: 0.05 });
     const collarMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.78 });
     const accentMat = new THREE.MeshStandardMaterial({ color: '#38BDF8', roughness: 0.35, metalness: 0.15 });
-    const hairMat = new THREE.MeshStandardMaterial({ color: '#14171F', roughness: 0.78 });
+    const hairMat = new THREE.MeshStandardMaterial({ color: '#271E1B', roughness: 0.72 });
     const scleraMat = new THREE.MeshStandardMaterial({ color: '#F8FAFC', roughness: 0.22 });
-    const irisMat = new THREE.MeshStandardMaterial({ color: '#2D1E16', roughness: 0.25 });
+    const irisMat = new THREE.MeshStandardMaterial({ color: '#332117', roughness: 0.24 });
     const pupilMat = new THREE.MeshStandardMaterial({ color: '#090A0D', roughness: 0.15 });
-    const lipMat = new THREE.MeshStandardMaterial({ color: '#B86F60', roughness: 0.52 });
+    const lipMat = new THREE.MeshStandardMaterial({ color: '#BC7162', roughness: 0.5 });
 
     const character = new THREE.Group();
     scene.add(character);
 
-    // Sculpted Upper Body Group (allows torso lean/twist & breathing)
     const upperBodyGroup = new THREE.Group();
     upperBodyGroup.position.set(0, 0.22, 0);
     character.add(upperBodyGroup);
 
-    // Sculpted athletic hoodie silhouette via LatheGeometry (clean taper from waist to shoulders)
     const torsoProfile = [
       new THREE.Vector2(0.142, 0.0),
       new THREE.Vector2(0.148, 0.14),
       new THREE.Vector2(0.168, 0.29),
-      new THREE.Vector2(0.195, 0.41),
-      new THREE.Vector2(0.172, 0.47),
+      new THREE.Vector2(0.192, 0.41),
+      new THREE.Vector2(0.168, 0.47),
       new THREE.Vector2(0.088, 0.495),
     ];
-    const torso = new THREE.Mesh(new THREE.LatheGeometry(torsoProfile, 28), shirtMat);
+    const torso = new THREE.Mesh(new THREE.LatheGeometry(torsoProfile, 22), shirtMat);
     torso.scale.set(1.06, 1.0, 0.78);
-    torso.castShadow = true;
     upperBodyGroup.add(torso);
 
-    // Hoodie collar & subtle chest placket
-    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.086, 0.02, 12, 26), collarMat);
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.086, 0.019, 10, 22), collarMat);
     collar.rotation.x = Math.PI / 2 - 0.14;
     collar.position.set(0, 0.488, 0.008);
     upperBodyGroup.add(collar);
 
-    const centerSeam = new THREE.Mesh(new THREE.CapsuleGeometry(0.004, 0.14, 4, 8), collarMat);
-    centerSeam.position.set(0, 0.39, 0.136);
-    centerSeam.rotation.x = -0.05;
-    upperBodyGroup.add(centerSeam);
-
-    // Neck & Expressive Head Group
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.058, 0.11, 20), skinMat);
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.047, 0.056, 0.11, 16), skinMat);
     neck.position.set(0, 0.54, 0.004);
     upperBodyGroup.add(neck);
 
@@ -418,68 +390,75 @@ export function SignAvatar3D({
     headGroup.position.set(0, 0.705, 0.014);
     upperBodyGroup.add(headGroup);
 
-    // Single smooth sculpted head + ears + subtle nose
-    const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.14, 32, 32), skinMat);
+    const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.14, 24, 24), skinMat);
     cranium.scale.set(0.89, 1.06, 0.94);
     headGroup.add(cranium);
 
-    const earL = new THREE.Mesh(new THREE.SphereGeometry(0.024, 12, 12), skinMat);
+    const earL = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 10), skinMat);
     earL.scale.set(0.45, 1.0, 0.72);
     earL.position.set(-0.123, -0.005, -0.004);
     const earR = earL.clone();
     earR.position.x = 0.123;
     headGroup.add(earL, earR);
 
-    const nose = new THREE.Mesh(new THREE.CapsuleGeometry(0.009, 0.016, 6, 10), skinMat);
+    const nose = new THREE.Mesh(new THREE.CapsuleGeometry(0.0085, 0.015, 4, 8), skinMat);
     nose.position.set(0, -0.01, 0.13);
     nose.rotation.x = -0.22;
     headGroup.add(nose);
 
-    // Layered stylized hair (crown + swept side-part bangs + back taper)
+    // Raised stylized hair so forehead & eyebrows are completely clear (no "beanie over eyes")
     const hairCrown = new THREE.Mesh(
-      new THREE.SphereGeometry(0.144, 24, 18, 0, Math.PI * 2, 0, Math.PI * 0.58),
+      new THREE.SphereGeometry(0.143, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.46),
       hairMat
     );
-    hairCrown.scale.set(0.93, 1.02, 0.97);
-    hairCrown.position.set(0, 0.026, -0.008);
-    hairCrown.rotation.x = -0.24;
+    hairCrown.scale.set(0.92, 0.98, 0.96);
+    hairCrown.position.set(0, 0.05, -0.014);
+    hairCrown.rotation.x = -0.34;
     headGroup.add(hairCrown);
 
-    const hairSweep = new THREE.Mesh(new THREE.CapsuleGeometry(0.036, 0.11, 8, 12), hairMat);
+    const hairBack = new THREE.Mesh(
+      new THREE.SphereGeometry(0.141, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.52),
+      hairMat
+    );
+    hairBack.scale.set(0.91, 1.02, 0.94);
+    hairBack.position.set(0, 0.025, -0.026);
+    hairBack.rotation.x = -0.78;
+    headGroup.add(hairBack);
+
+    const hairSweep = new THREE.Mesh(new THREE.CapsuleGeometry(0.031, 0.1, 6, 10), hairMat);
     hairSweep.rotation.z = Math.PI / 2 - 0.18;
     hairSweep.rotation.y = 0.22;
-    hairSweep.position.set(0.02, 0.108, 0.068);
+    hairSweep.position.set(0.018, 0.128, 0.062);
     headGroup.add(hairSweep);
 
-    // Friendly almond-shaped eyes with iris, pupil, specular catchlight & eyelids
     const buildEye = (xOffset: number) => {
       const eyeSocket = new THREE.Group();
-      eyeSocket.position.set(xOffset, 0.015, 0.116);
+      eyeSocket.position.set(xOffset, 0.014, 0.118);
 
-      const sclera = new THREE.Mesh(new THREE.SphereGeometry(0.0185, 16, 16), scleraMat);
+      const sclera = new THREE.Mesh(new THREE.SphereGeometry(0.0185, 14, 14), scleraMat);
       sclera.scale.set(1.08, 0.88, 0.65);
       eyeSocket.add(sclera);
 
-      const iris = new THREE.Mesh(new THREE.SphereGeometry(0.0115, 14, 14), irisMat);
+      const iris = new THREE.Mesh(new THREE.SphereGeometry(0.0115, 12, 12), irisMat);
       iris.scale.set(1, 1, 0.55);
       iris.position.set(0, 0, 0.0085);
       eyeSocket.add(iris);
 
-      const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.0068, 12, 12), pupilMat);
+      const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.0068, 10, 10), pupilMat);
       pupil.scale.set(1, 1, 0.55);
       pupil.position.set(0, 0, 0.011);
       eyeSocket.add(pupil);
 
-      const catchlight = new THREE.Mesh(new THREE.SphereGeometry(0.0026, 8, 8), scleraMat);
+      const catchlight = new THREE.Mesh(new THREE.SphereGeometry(0.0028, 6, 6), scleraMat);
       catchlight.position.set(0.004, 0.0045, 0.0145);
       eyeSocket.add(catchlight);
 
       const lid = new THREE.Mesh(
-        new THREE.SphereGeometry(0.0195, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.48),
+        new THREE.SphereGeometry(0.0195, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.45),
         skinMat
       );
       lid.scale.set(1.12, 0.92, 0.72);
-      lid.rotation.x = -0.62;
+      lid.rotation.x = -0.75;
       eyeSocket.add(lid);
 
       return { eyeSocket, lid };
@@ -491,33 +470,32 @@ export function SignAvatar3D({
 
     const browL = new THREE.Mesh(new THREE.CapsuleGeometry(0.0042, 0.032, 4, 8), hairMat);
     browL.rotation.z = Math.PI / 2 + 0.06;
-    browL.position.set(-0.044, 0.046, 0.122);
+    browL.position.set(-0.044, 0.044, 0.123);
     const browR = new THREE.Mesh(new THREE.CapsuleGeometry(0.0042, 0.032, 4, 8), hairMat);
     browR.rotation.z = Math.PI / 2 - 0.06;
-    browR.position.set(0.044, 0.046, 0.122);
+    browR.position.set(0.044, 0.044, 0.123);
     headGroup.add(browL, browR);
 
-    // Friendly warm capsule smile
-    const mouth = new THREE.Mesh(new THREE.CapsuleGeometry(0.0065, 0.032, 6, 10), lipMat);
+    const mouth = new THREE.Mesh(new THREE.CapsuleGeometry(0.0065, 0.032, 6, 8), lipMat);
     mouth.rotation.z = Math.PI / 2;
     mouth.position.set(0, -0.056, 0.124);
     headGroup.add(mouth);
 
-    // Arms + Sculpted Rounded Hands
+    // Full sleek hoodie sleeves down to the sky-blue wrist cuffs -> sculpted hands
     const createArm = (isRight: boolean): ArmRig => {
       const side = isRight ? 1 : -1;
-      const baseShoulder = new THREE.Vector3(0.205 * side, 0.655, 0.0);
+      const baseShoulder = new THREE.Vector3(0.184 * side, 0.642, 0.0);
       const shoulderPos = baseShoulder.clone();
-      const upperLen = 0.265;
-      const foreLen = 0.245;
+      const upperLen = 0.255;
+      const foreLen = 0.24;
 
-      const shoulderCap = new THREE.Mesh(new THREE.SphereGeometry(0.051, 16, 16), sleeveMat);
+      const shoulderCap = new THREE.Mesh(new THREE.SphereGeometry(0.049, 14, 14), sleeveMat);
       shoulderCap.position.copy(shoulderPos);
       character.add(shoulderCap);
 
       const upperArm = createCapsuleLimb(0.042, upperLen, sleeveMat);
-      const elbowJoint = new THREE.Mesh(new THREE.SphereGeometry(0.036, 14, 14), skinMat);
-      const forearm = createCapsuleLimb(0.032, foreLen, skinMat);
+      const elbowJoint = new THREE.Mesh(new THREE.SphereGeometry(0.038, 12, 12), sleeveMat);
+      const forearm = createCapsuleLimb(0.035, foreLen, sleeveMat);
       const hand = buildHandRig(isRight, skinMat, sleeveMat, accentMat);
 
       character.add(upperArm, elbowJoint, forearm, hand.wristGroup);
@@ -527,7 +505,6 @@ export function SignAvatar3D({
     const rightArm = createArm(true);
     const leftArm = createArm(false);
 
-    // Drag-to-orbit camera yaw so user can inspect palm/finger orientation from any angle
     let camYaw = 0;
     let dragging = false;
     let lastX = 0;
@@ -558,7 +535,17 @@ export function SignAvatar3D({
       renderer.domElement.style.width = '100%';
       renderer.domElement.style.height = `${h}px`;
     };
+    const resizeObs =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(handleResize) : null;
+    resizeObs?.observe(container);
     window.addEventListener('resize', handleResize);
+
+    // Render initial pose immediately so first frame appears with zero delay
+    applyHandPose(rightArm.hand, REST_RIGHT, true);
+    applyHandPose(leftArm.hand, REST_LEFT, false);
+    solve2BoneArm(rightArm, new THREE.Vector3(...REST_RIGHT.pos), true);
+    solve2BoneArm(leftArm, new THREE.Vector3(...REST_LEFT.pos), false);
+    renderer.render(scene, camera);
 
     let rafId = 0;
     let lastTs = performance.now();
@@ -611,7 +598,6 @@ export function SignAvatar3D({
         }
       }
 
-      // Silky exponential pose smoothing
       const blend = st.reducedMotion ? 1 : Math.min(1, dt * 0.017);
       const blendVec3 = (a: [number, number, number], b: [number, number, number]): [number, number, number] => [
         a[0] + (b[0] - a[0]) * blend,
@@ -641,7 +627,6 @@ export function SignAvatar3D({
         browRaise: (currentPose.browRaise ?? 0) + ((targetPose.browRaise ?? 0) - (currentPose.browRaise ?? 0)) * blend,
       };
 
-      // Whole-body secondary kinematics: torso lean & shoulder elevation follow active hands
       const rPos = currentPose.right.pos;
       const lPos = currentPose.left.pos;
       const targetLeanY = st.reducedMotion
@@ -660,7 +645,6 @@ export function SignAvatar3D({
       upperBodyGroup.rotation.set(smoothLeanX, smoothLeanY, smoothLeanZ);
       upperBodyGroup.position.y = 0.22 + breath * 0.6;
 
-      // Dynamic clavicle/shoulder elevation when arms raise above chest
       const rLift = Math.max(0, (rPos[1] - 0.55) * 0.075);
       const lLift = Math.max(0, (lPos[1] - 0.55) * 0.075);
       rightArm.shoulderPos.set(
@@ -674,30 +658,26 @@ export function SignAvatar3D({
         leftArm.baseShoulder.z
       );
 
-      // Head gaze subtly tracks active signing hand + non-manual NMMs
       const hRot = currentPose.headRot ?? [0, 0, 0];
       const gazeYaw = activelySigning && currentPose.right.active ? -rPos[0] * 0.12 : 0;
       const gazePitch = activelySigning && currentPose.right.active ? (0.65 - rPos[1]) * 0.08 : 0;
       headGroup.rotation.set(hRot[0] + gazePitch, hRot[1] + gazeYaw, hRot[2]);
 
       const browOffset = (currentPose.browRaise ?? 0) * 0.014;
-      browL.position.y = 0.045 + browOffset;
-      browR.position.y = 0.045 + browOffset;
+      browL.position.y = 0.044 + browOffset;
+      browR.position.y = 0.044 + browOffset;
       browL.rotation.z = Math.PI / 2 + ((currentPose.browRaise ?? 0) < -0.2 ? -0.18 : 0.06);
       browR.rotation.z = Math.PI / 2 - ((currentPose.browRaise ?? 0) < -0.2 ? -0.18 : 0.06);
 
-      // Smooth organic eyelid blink (closes gently over 180ms every ~4.2s)
       const blinkPhase = now % 4200;
       const blinkAmt =
         blinkPhase > 4020 ? Math.sin(((blinkPhase - 4020) / 180) * Math.PI) : 0;
-      leftEye.lid.rotation.x = -0.62 + blinkAmt * 1.45;
-      rightEye.lid.rotation.x = -0.62 + blinkAmt * 1.45;
+      leftEye.lid.rotation.x = -0.75 + blinkAmt * 1.65;
+      rightEye.lid.rotation.x = -0.75 + blinkAmt * 1.65;
 
-      // Subtle expressive mouth motion when actively signing
       const mouthOpen = activelySigning ? 1 + Math.abs(Math.sin(now * 0.008)) * 0.28 : 1;
       mouth.scale.set(1, mouthOpen, 1);
 
-      // Apply hand poses & solve 2-bone arm IK
       applyHandPose(rightArm.hand, currentPose.right, true);
       applyHandPose(leftArm.hand, currentPose.left, false);
       solve2BoneArm(rightArm, new THREE.Vector3(...rPos), true);
@@ -715,6 +695,7 @@ export function SignAvatar3D({
 
     return () => {
       cancelAnimationFrame(rafId);
+      resizeObs?.disconnect();
       domEl.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);

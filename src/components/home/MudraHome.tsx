@@ -127,29 +127,32 @@ export function MudraHome() {
   }, []);
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      void speechManager
-        .prewarm({
-          preloadWhisper: !accessibility.lowBandwidth,
-          onStatus: (msg) => {
-            setMicWarmNote(msg === 'Voice ready' ? null : msg);
-          },
-        })
-        .then((p) => {
-          setActiveProvider(p.id, p.label);
+    // Resolve best instant speech provider immediately (0ms delay),
+    // and only pre-fetch heavy Whisper WASM after initial 3D avatar paint if Web Speech isn't available
+    void speechManager.prewarm({ preloadWhisper: false }).then((p) => {
+      setActiveProvider(p.id, p.label);
+    });
+
+    const idleTimer = setTimeout(() => {
+      if (!accessibility.lowBandwidth && voiceMode === 'whisper') {
+        void speechManager.prewarm({
+          preloadWhisper: true,
+          onStatus: (msg) => setMicWarmNote(msg === 'Voice ready' ? null : msg),
         });
-    }, 350);
+      }
+    }, 3000);
+
     const checkVoices = () => setVoiceMissingWarning(!hasVoiceForLanguage(ttsLang));
     checkVoices();
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.addEventListener('voiceschanged', checkVoices);
       return () => {
-        clearTimeout(timer);
+        clearTimeout(idleTimer);
         window.speechSynthesis.removeEventListener('voiceschanged', checkVoices);
       };
     }
-    return () => clearTimeout(timer);
-  }, [accessibility.lowBandwidth, ttsLang, setActiveProvider, setVoiceMissingWarning]);
+    return () => clearTimeout(idleTimer);
+  }, [accessibility.lowBandwidth, voiceMode, ttsLang, setActiveProvider, setVoiceMissingWarning]);
 
   useEffect(() => {
     if (messages.length > 0 || conversationState !== 'idle') {

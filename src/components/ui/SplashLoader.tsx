@@ -10,8 +10,8 @@ export function SplashLoader() {
     let t1: ReturnType<typeof setTimeout> | undefined;
     let t2: ReturnType<typeof setTimeout> | undefined;
     const raf = requestAnimationFrame(() => {
-      t1 = setTimeout(() => setPhase('fading'), 1100);
-      t2 = setTimeout(() => setPhase('done'), 1450);
+      t1 = setTimeout(() => setPhase('fading'), 450);
+      t2 = setTimeout(() => setPhase('done'), 700);
     });
     return () => {
       cancelAnimationFrame(raf);
