@@ -59,6 +59,26 @@ export class SpeechManager {
   }
 
   /**
+   * Pre-checks cloud endpoint flags and prewarms on-device Whisper in the background
+   * right at app load so tapping Speak opens instantly without waiting after Stop.
+   */
+  async prewarm(opts?: {
+    preloadWhisper?: boolean;
+    onStatus?: (msg: string) => void;
+  }): Promise<SpeechProvider> {
+    const [, , provider] = await Promise.all([
+      this.groq.isAvailable(),
+      this.wispr.isAvailable(),
+      this.resolveBestProvider(),
+    ]);
+
+    if (opts?.preloadWhisper && typeof window !== 'undefined') {
+      void this.localWhisper.prewarm(opts.onStatus);
+    }
+    return provider;
+  }
+
+  /**
    * Starts speech capture deterministically with automatic failover if Web Speech hits network/unavailable.
    */
   async startListening(

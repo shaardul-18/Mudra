@@ -39,4 +39,30 @@ describe('KNN recognizer & temporal smoother', () => {
     expect(smoother.update(guess, 800).committed).toBeNull();
     expect(smoother.update(guess, 1200).committed).toBeNull();
   });
+
+  it('prevents same-word repeat spam when requireChangeToRepeat is enabled', () => {
+    const smoother = new RecognizerSmoother({
+      holdMs: 300,
+      cooldownMs: 500,
+      requireChangeToRepeat: true,
+    });
+    const hello = [{ gloss: 'HELLO', confidence: 0.93, source: 'onnx' as const }];
+    const yes = [{ gloss: 'YES', confidence: 0.91, source: 'onnx' as const }];
+
+    expect(smoother.update(hello, 100).committed).toBeNull();
+    expect(smoother.update(hello, 450).committed?.action).toBe('auto_accept');
+
+    // Holding HELLO past cooldown should NOT spam HELLO again until pose changes
+    expect(smoother.update(hello, 1500).committed).toBeNull();
+    expect(smoother.update(hello, 2000).committed).toBeNull();
+
+    // Switching to YES flushes the 3-frame buffer and commits YES cleanly after 300ms hold
+    expect(smoother.update(yes, 2100).committed).toBeNull();
+    expect(smoother.update(yes, 2250).committed).toBeNull();
+    expect(smoother.update(yes, 2600).committed).toEqual({
+      action: 'auto_accept',
+      gloss: 'YES',
+      confidence: 0.91,
+    });
+  });
 });

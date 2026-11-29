@@ -32,15 +32,17 @@ import { triggerHaptic } from '@/lib/utils/haptics';
 const DEMO_SIGN_WORDS = ['HELLO', 'HELP', 'DOCTOR', 'PAIN', 'WATER', 'YES', 'NO', 'THANK-YOU'];
 
 const WORD_POSE_HINTS = [
-  ['Open Palm (wave)', 'HELLO'],
+  ['Open Palm Wave', 'HELLO'],
+  ['Chin -> Down / 4 Up', 'THANK-YOU'],
+  ['Point at Chest / Pinky', 'I'],
   ['Closed Fist', 'YES'],
   ['Thumb Up', 'HELP / GOOD'],
   ['Thumb Down', 'BAD'],
   ['Pinch (Thumb+Index)', 'NO'],
   ['OK Pinch (3 up)', 'OK'],
   ['Thumb + Pinky', 'CALL'],
-  ['2 Fingers (Index+Mid)', 'DOCTOR'],
-  ['3 Fingers up', 'WATER'],
+  ['2 Fingers Up', 'DOCTOR'],
+  ['3 Fingers Up', 'WATER'],
   ['Index Wave', 'WHERE'],
   ['2 Index Hands', 'PAIN'],
   ['2 Open Palms', 'WHAT'],
@@ -87,7 +89,9 @@ export function SignCameraPanel({
   const customKnnRef = useRef<KNNRecognizer | null>(null);
   const hasCustomSignsRef = useRef(false);
   const mockRef = useRef<MockRecognizer>(new MockRecognizer());
-  const smootherRef = useRef<RecognizerSmoother>(new RecognizerSmoother({ holdMs: 580, cooldownMs: 1100 }));
+  const smootherRef = useRef<RecognizerSmoother>(
+    new RecognizerSmoother({ holdMs: 420, cooldownMs: 700, requireChangeToRepeat: true })
+  );
   const fpsMonitorRef = useRef<FpsMonitor>(new FpsMonitor());
   const windowRef = useRef<LandmarkFrame[]>([]);
 
@@ -106,6 +110,7 @@ export function SignCameraPanel({
   const [signMode, setSignMode] = useState<SignRecognitionMode>('words');
   const [autoAccept, setAutoAccept] = useState(true);
   const [showGuide, setShowGuide] = useState(false);
+  const [holdProgress, setHoldProgress] = useState(0);
 
   const builtSentence = useMemo(
     () => buildSentenceFromGlosses(sentenceTokens, ttsLang),
@@ -269,7 +274,7 @@ export function SignCameraPanel({
 
       const video = videoRef.current;
       const pipeline = pipelineRef.current;
-      if (video && pipeline && now - lastInferMs >= 42) {
+      if (video && pipeline && now - lastInferMs >= 33) {
         lastInferMs = now;
         const stats = fpsMonitorRef.current.recordFrame(now);
         setFps(stats.fps);
@@ -310,8 +315,9 @@ export function SignCameraPanel({
               }
             }
 
-            const { smoothedTop3, committed } = smootherRef.current.update(guesses, now);
+            const { smoothedTop3, committed, holdProgress: hp } = smootherRef.current.update(guesses, now);
             setTop3(smoothedTop3);
+            setHoldProgress(hp);
 
             if (autoAccept && committed?.action === 'auto_accept') {
               commitWord(committed.gloss);
@@ -322,6 +328,7 @@ export function SignCameraPanel({
             smootherRef.current.reset();
             setFingerDebug(null);
             setTop3([]);
+            setHoldProgress(0);
           }
         }
       }
@@ -586,13 +593,21 @@ export function SignCameraPanel({
           )}
 
           <div className="flex items-center justify-between text-xs text-slate-400">
-            <span>Hold steady ~0.6s (≥85% auto-adds, or tap chip)</span>
+            <span>Hold steady ~0.4s (≥85% auto-adds, or tap chip)</span>
             {repeatHint && (
               <span className="font-bold text-rose-400">
                 {dict.pleaseRepeat}
               </span>
             )}
           </div>
+          {autoAccept && top3[0] && top3[0].confidence >= 0.85 && holdProgress > 0 && (
+            <div className="w-full h-1 rounded-full bg-[#1B1F29] overflow-hidden">
+              <div
+                className="h-full bg-emerald-400 transition-all duration-75"
+                style={{ width: `${Math.round(holdProgress * 100)}%` }}
+              />
+            </div>
+          )}
           <div className="grid grid-cols-3 gap-2">
             {top3.length === 0 ? (
               <div className="col-span-3 text-center text-xs text-slate-400 py-2">

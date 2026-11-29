@@ -90,6 +90,7 @@ export function MudraHome() {
   const [typedText, setTypedText] = useState('');
   const [interimText, setInterimText] = useState('');
   const [voiceMode, setVoiceMode] = useState<'auto' | 'whisper'>('auto');
+  const [micWarmNote, setMicWarmNote] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [langPickerOpen, setLangPickerOpen] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
@@ -126,16 +127,29 @@ export function MudraHome() {
   }, []);
 
   useEffect(() => {
-    speechManager.resolveBestProvider().then((p) => {
-      setActiveProvider(p.id, p.label);
-    });
+    const timer = setTimeout(() => {
+      void speechManager
+        .prewarm({
+          preloadWhisper: !accessibility.lowBandwidth,
+          onStatus: (msg) => {
+            setMicWarmNote(msg === 'Voice ready' ? null : msg);
+          },
+        })
+        .then((p) => {
+          setActiveProvider(p.id, p.label);
+        });
+    }, 350);
     const checkVoices = () => setVoiceMissingWarning(!hasVoiceForLanguage(ttsLang));
     checkVoices();
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.addEventListener('voiceschanged', checkVoices);
-      return () => window.speechSynthesis.removeEventListener('voiceschanged', checkVoices);
+      return () => {
+        clearTimeout(timer);
+        window.speechSynthesis.removeEventListener('voiceschanged', checkVoices);
+      };
     }
-  }, [ttsLang, setActiveProvider, setVoiceMissingWarning]);
+    return () => clearTimeout(timer);
+  }, [accessibility.lowBandwidth, ttsLang, setActiveProvider, setVoiceMissingWarning]);
 
   useEffect(() => {
     if (messages.length > 0 || conversationState !== 'idle') {
@@ -485,11 +499,13 @@ export function MudraHome() {
             }
             className="min-h-[34px] px-2.5 rounded-full bg-[#12141A] border border-[#262B38] text-[10px] sm:text-[11px] font-semibold text-slate-300 whitespace-nowrap hover:border-sky-400/60"
           >
-            {voiceMode === 'whisper'
-              ? 'Mic: Whisper Base (Tap)'
-              : activeProvider === 'wispr'
-                ? `Mic: ${activeProviderLabel}`
-                : `Mic: ${activeProviderLabel} · Key not set`}
+            {micWarmNote && voiceMode === 'whisper'
+              ? micWarmNote
+              : voiceMode === 'whisper'
+                ? 'Mic: Whisper Local'
+                : activeProvider === 'wispr'
+                  ? `Mic: ${activeProviderLabel}`
+                  : `Mic: ${activeProviderLabel} · Key not set`}
           </button>
         </div>
 

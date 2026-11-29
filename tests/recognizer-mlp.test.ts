@@ -136,5 +136,24 @@ describe('Biomechanical features & Trained ISL MLP', () => {
       'words'
     );
     expect(transitionCall[0]?.confidence ?? 0).toBeLessThan(0.85);
+
+    // Pointing inward toward self (straight index bones pointing in -Z toward camera) -> 'I', NOT 'WHERE'
+    const pointSelfHand = idxHand.map(([x, y, z], idx) => {
+      if (idx === 6) return [x!, idxHand[5]![1]!, (z ?? 0) - 0.045];
+      if (idx === 7) return [x!, idxHand[5]![1]!, (z ?? 0) - 0.085];
+      if (idx === 8) return [x!, idxHand[5]![1]!, (z ?? 0) - 0.125];
+      return [x!, y!, z ?? 0];
+    });
+    const iGuess = hybrid.predict([{ t: 0, hands: [pointSelfHand] }], null, 'words');
+    expect(iGuess[0]?.gloss).toBe('I');
+
+    // Open flat hand near chin moving downward -> 'THANK-YOU' (beats Open_Palm 'HELLO')
+    const flatHand = makeRealLikeHand([0.2, 1, 1, 1, 1], 0.45);
+    const tyFrames = [0, 1, 2].map((i) => ({
+      t: i * 60,
+      hands: [flatHand.map(([x, y, z]) => [x!, y! - 0.25 + i * 0.04, z!])],
+    }));
+    const tyGuess = hybrid.predict(tyFrames, { categoryName: 'Open_Palm', score: 0.9 }, 'words');
+    expect(tyGuess[0]?.gloss).toBe('THANK-YOU');
   });
 });

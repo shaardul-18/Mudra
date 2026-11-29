@@ -16,9 +16,9 @@ export class VoiceActivityMonitor {
   private readonly minSpeechMs: number;
 
   constructor(opts?: { threshold?: number; hangoverMs?: number; minSpeechMs?: number }) {
-    this.threshold = opts?.threshold ?? 0.032;
-    this.hangoverMs = opts?.hangoverMs ?? 1200;
-    this.minSpeechMs = opts?.minSpeechMs ?? 250;
+    this.threshold = opts?.threshold ?? 0.012;
+    this.hangoverMs = opts?.hangoverMs ?? 850;
+    this.minSpeechMs = opts?.minSpeechMs ?? 140;
   }
 
   async start(callbacks: {

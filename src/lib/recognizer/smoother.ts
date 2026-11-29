@@ -31,48 +31,58 @@ export function evaluateConfidenceGate(guesses: Guess[]): ConfidenceGateAction {
 }
 
 /**
- * Temporal smoother enforcing ~400 ms stable hold before emitting a sign,
- * plus cooldown between emitted words to prevent duplicate triggers.
+ * Temporal smoother enforcing a stable hold before emitting a sign,
+ * with cooldown and optional release-to-repeat lock so holding one sign
+ * never spams duplicate words ("HELLO, HELLO, HELLO").
  */
 export class RecognizerSmoother {
   private readonly holdMs: number;
   private readonly cooldownMs: number;
+  private readonly requireChangeToRepeat: boolean;
   private currentCandidate: string | null = null;
   private holdStartMs = 0;
   private lastEmitMs = -Infinity;
+  private lastEmittedGloss: string | null = null;
   private recentGuesses: Guess[][] = [];
 
-  constructor(opts?: { holdMs?: number; cooldownMs?: number }) {
+  constructor(opts?: {
+    holdMs?: number;
+    cooldownMs?: number;
+    requireChangeToRepeat?: boolean;
+  }) {
     this.holdMs = opts?.holdMs ?? DEFAULT_HOLD_MS;
     this.cooldownMs = opts?.cooldownMs ?? DEFAULT_COOLDOWN_MS;
+    this.requireChangeToRepeat = opts?.requireChangeToRepeat ?? false;
   }
 
   reset(): void {
     this.currentCandidate = null;
     this.holdStartMs = 0;
     this.recentGuesses = [];
+    this.lastEmittedGloss = null;
   }
 
   /**
    * Feeds a frame's top-3 predictions at timestamp `nowMs`.
-   * Returns smoothed top-3 guesses and an optional committed ConfidenceGateAction once hold & cooldown pass.
+   * Returns smoothed top-3 guesses, live holdProgress (0..1), and optional committed action.
    */
   update(
     guesses: Guess[],
     nowMs: number
-  ): { smoothedTop3: Guess[]; committed: ConfidenceGateAction | null } {
+  ): { smoothedTop3: Guess[]; committed: ConfidenceGateAction | null; holdProgress: number } {
     if (guesses.length === 0) {
       this.currentCandidate = null;
       this.holdStartMs = 0;
-      return { smoothedTop3: [], committed: null };
+      this.lastEmittedGloss = null;
+      return { smoothedTop3: [], committed: null, holdProgress: 0 };
     }
 
+    // Compact 3-frame window keeps camera snappy on 10-24fps mobile devices
     this.recentGuesses.push(guesses.slice(0, 3));
-    if (this.recentGuesses.length > 5) {
+    if (this.recentGuesses.length > 3) {
       this.recentGuesses.shift();
     }
 
-    // Aggregate average confidence over recent window
     const scores = new Map<string, { sum: number; count: number; source: Guess['source'] }>();
     for (const frameGuesses of this.recentGuesses) {
       for (const g of frameGuesses) {
@@ -97,29 +107,42 @@ export class RecognizerSmoother {
 
     const top = smoothedTop3[0];
     if (!top) {
-      return { smoothedTop3: [], committed: null };
+      return { smoothedTop3: [], committed: null, holdProgress: 0 };
+    }
+
+    // Unlock same-word repeat lock once user clearly transitions to a different sign
+    if (this.lastEmittedGloss && top.gloss !== this.lastEmittedGloss) {
+      this.lastEmittedGloss = null;
     }
 
     if (nowMs - this.lastEmitMs < this.cooldownMs) {
-      return { smoothedTop3, committed: null };
+      return { smoothedTop3, committed: null, holdProgress: 0 };
+    }
+
+    if (this.requireChangeToRepeat && this.lastEmittedGloss === top.gloss) {
+      return { smoothedTop3, committed: null, holdProgress: 0 };
     }
 
     if (this.currentCandidate !== top.gloss) {
       this.currentCandidate = top.gloss;
       this.holdStartMs = nowMs;
-      return { smoothedTop3, committed: null };
+      return { smoothedTop3, committed: null, holdProgress: 0.1 };
     }
 
-    if (nowMs - this.holdStartMs >= this.holdMs) {
+    const elapsed = Math.max(0, nowMs - this.holdStartMs);
+    const holdProgress = Math.min(1, elapsed / Math.max(1, this.holdMs));
+
+    if (elapsed >= this.holdMs) {
       const gate = evaluateConfidenceGate(smoothedTop3);
       if (gate.action === 'auto_accept') {
         this.lastEmitMs = nowMs;
+        this.lastEmittedGloss = gate.gloss;
         this.currentCandidate = null;
         this.holdStartMs = 0;
       }
-      return { smoothedTop3, committed: gate };
+      return { smoothedTop3, committed: gate, holdProgress: 1 };
     }
 
-    return { smoothedTop3, committed: null };
+    return { smoothedTop3, committed: null, holdProgress };
   }
 }
