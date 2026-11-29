@@ -450,9 +450,24 @@ export function MudraHome() {
 
       {/* Main Stage */}
       <main className="flex-1 min-h-0 overflow-y-auto w-full max-w-2xl mx-auto px-3 py-2.5 space-y-2.5">
-        {/* Compact Status & Mic Selector Row */}
-        <div className="flex items-center justify-between gap-2">
-          <StateBadge state={conversationState} />
+        {/* Compact Status, Hands-free VAD & Mic Selector Row */}
+        <div className="flex items-center justify-between gap-1.5 flex-wrap">
+          <div className="flex items-center gap-1.5">
+            <StateBadge state={conversationState} />
+            <button
+              type="button"
+              onClick={() => setHandsFree(!handsFree)}
+              aria-pressed={handsFree}
+              title="Toggle hands-free voice activity detection"
+              className={`min-h-[34px] px-2.5 rounded-full border text-[10px] sm:text-[11px] font-bold whitespace-nowrap transition-colors ${
+                handsFree
+                  ? 'bg-emerald-400/20 border-emerald-400/50 text-emerald-300'
+                  : 'bg-[#12141A] border-[#262B38] text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              {handsFree ? 'Hands-free: ON' : 'Hands-free'}
+            </button>
+          </div>
           <button
             type="button"
             onClick={() => {
@@ -535,6 +550,9 @@ export function MudraHome() {
                     style={{ width: '16%' }}
                   />
                 </div>
+                <p className="text-[11px] text-rose-200/80">
+                  Voice commands: &ldquo;repeat&rdquo;, &ldquo;slower&rdquo;, &ldquo;emergency&rdquo;, &ldquo;switch to Hindi&rdquo;
+                </p>
               </div>
             )}
             {interimText && (

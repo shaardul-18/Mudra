@@ -118,8 +118,8 @@ All environment variables are listed in [`.env.example`](.env.example) with plac
 
 ## Demo Video & Pitch Deck
 
+- **Pitch Deck (PDF):** [`docs/Mudra-Pitch-Deck.pdf`](docs/Mudra-Pitch-Deck.pdf) (text-searchable 8-slide deck covering Problem, Solution, Target Users, Dependencies & Cost Mitigation, and Launch Plan)
 - **Demo Video (YouTube):** *`<Add YouTube demo link here>`*
-- **Pitch Deck:** *`<Add deck link here>`*
 - **Deployed Live URL (HTTPS):** *`<Add HTTPS URL here if deployed>`*
 
 ---
