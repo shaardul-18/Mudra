@@ -100,17 +100,20 @@ export class SpeechManager {
       candidate.onPartial = handlers.onPartial;
       candidate.onFinal = handlers.onFinal;
       candidate.onError = (err) => {
-        // If browser WebSpeech hits a network or service error, automatically promote Whisper Base for next capture
+        // If browser WebSpeech hits network/locale unavailability, promote Whisper Base for next tap cleanly
         if (
           candidate === this.webspeech &&
           (err.code === 'network' || err.code === 'unavailable')
         ) {
-          this.preferredEngine = 'whisper';
           this.activeProvider = this.localWhisper;
           handlers.onProviderSelected(this.localWhisper.id, this.localWhisper.label);
+          void this.localWhisper.prewarm();
           handlers.onError({
             code: err.code,
-            message: 'Browser speech unreachable — switched mic to Whisper Base. Tap Speak again.',
+            message:
+              err.code === 'unavailable'
+                ? 'Language not supported in Browser Speech — switched to Whisper Base. Tap Speak again.'
+                : 'Browser speech unreachable — switched mic to Whisper Base. Tap Speak again.',
           });
           return;
         }

@@ -2,6 +2,7 @@ import type { LanguageCode, ProviderId } from '@/types';
 
 export interface SpeechResultEvent {
   text: string;
+  englishTranslation?: string;
   confidence: number;
   isFinal: boolean;
   provider: ProviderId;

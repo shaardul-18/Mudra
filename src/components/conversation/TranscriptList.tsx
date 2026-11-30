@@ -66,7 +66,7 @@ export function TranscriptList({
                     isHearing ? 'text-sky-300' : 'text-emerald-400'
                   }`}
                 >
-                  {isHearing ? 'Hearing' : 'Deaf (ISL)'}
+                  {isHearing ? ui.hearingLabel : ui.deafLabel}
                 </span>
                 <span className="text-[11px] text-slate-400">
                   {Math.round(msg.confidence * 100)}%
@@ -91,7 +91,7 @@ export function TranscriptList({
                   className="min-h-[40px] px-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1 text-slate-200 hover:bg-white/10"
                 >
                   <Play className="w-3.5 h-3.5 text-sky-400" />
-                  <span>Sign</span>
+                  <span>{ui.signShort}</span>
                 </button>
                 <button
                   type="button"

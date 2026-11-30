@@ -114,8 +114,8 @@ async function getWhisperPipeline(onStatus?: (msg: string) => void): Promise<Asr
         wasmEnv.wasmPaths = '/onnx/';
       }
 
-      // Fast fp32-encoder + q8-decoder Whisper Tiny paired with DSP gain normalization loads 2.5x faster
-      const asr = await pipeline('automatic-speech-recognition', 'Xenova/whisper-tiny', {
+      // Multilingual Whisper Base (fp32 encoder + q8 decoder) gives strong Indian-language accuracy offline
+      const asr = await pipeline('automatic-speech-recognition', 'Xenova/whisper-base', {
         dtype: {
           encoder_model: 'fp32',
           decoder_model_merged: 'q8',
@@ -300,18 +300,42 @@ export class LocalWhisperProvider implements SpeechProvider {
             provider: 'webspeech',
           });
         });
+        const whisperLang = LANG_TO_WHISPER[this.activeLang] ?? 'english';
         const result = await asr(samples, {
-          language: LANG_TO_WHISPER[this.activeLang] ?? 'english',
+          language: whisperLang,
           task: 'transcribe',
         });
-        const text = (result.text ?? '')
+        let text = (result.text ?? '')
           .replace(/\[.*?\]|\(.*?\)/g, '')
           .trim();
+
+        // For non-English languages, also obtain neural English pivot via Whisper's translate head
+        // so ANY spoken regional sentence signs cleanly even outside fixed phrase dictionaries.
+        let englishTranslation: string | undefined;
+        if (this.activeLang !== 'en-IN') {
+          try {
+            const tr = await asr(samples, {
+              language: whisperLang,
+              task: 'translate',
+            });
+            const trClean = (tr.text ?? '').replace(/\[.*?\]|\(.*?\)/g, '').trim();
+            if (trClean && !WHISPER_HALLUCINATIONS.has(trClean.toLowerCase())) {
+              englishTranslation = trClean;
+            }
+          } catch {
+            // Non-fatal: offline pivot dictionary still handles transcribed text
+          }
+        }
+
+        if ((!text || WHISPER_HALLUCINATIONS.has(text.toLowerCase())) && englishTranslation) {
+          text = englishTranslation;
+        }
 
         const lowered = text.toLowerCase();
         if (text && !WHISPER_HALLUCINATIONS.has(lowered)) {
           this.onFinal?.({
             text,
+            englishTranslation,
             confidence: 0.89,
             isFinal: true,
             provider: 'webspeech',

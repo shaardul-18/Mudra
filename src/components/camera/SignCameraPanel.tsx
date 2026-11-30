@@ -28,7 +28,7 @@ import { LazyMediaPipePipeline } from '@/lib/vision/mediapipe';
 import { estimateFrameBrightness, FpsMonitor, isHandNearEdge } from '@/lib/vision/quality';
 import { db } from '@/lib/db/dexie';
 import { useMudraStore } from '@/store/useMudraStore';
-import { getDictionary } from '@/lib/i18n';
+import { getDictionary, getUiStrings } from '@/lib/i18n';
 import { triggerHaptic } from '@/lib/utils/haptics';
 
 const DEMO_SIGN_WORDS = ['HELLO', 'THANK-YOU', 'SORRY', 'GOODBYE', 'HELP', 'DOCTOR', 'PAIN', 'WATER', 'YES', 'NO'];
@@ -87,6 +87,7 @@ export function SignCameraPanel({
   const setDemoMode = useMudraStore((s) => s.setDemoMode);
   const hapticsEnabled = useMudraStore((s) => s.accessibility.hapticsEnabled);
   const dict = getDictionary(uiLang);
+  const ui = getUiStrings(uiLang);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const overlayRef = useRef<HTMLCanvasElement | null>(null);
@@ -615,7 +616,7 @@ export function SignCameraPanel({
             )}
             {handMissing && !demoMode && !permissionError && !trackingPaused && (
               <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-900/85 text-amber-300">
-                Show your hand clearly in frame
+                {ui.showHandFrame}
               </span>
             )}
             {trackingPaused && (
@@ -720,7 +721,7 @@ export function SignCameraPanel({
           <div className="grid grid-cols-3 gap-2">
             {top3.length === 0 ? (
               <div className="col-span-3 text-center text-xs text-slate-400 py-2">
-                {handDetected ? 'Hold hand steady...' : 'Waiting for hand in frame...'}
+                {handDetected ? 'Hold hand steady...' : ui.waitingForHand}
               </div>
             ) : (
               top3.map((g, idx) => (
@@ -802,7 +803,7 @@ export function SignCameraPanel({
               disabled={sentenceTokens.length === 0}
               className="min-h-[48px] rounded-xl border border-[#262B38] bg-[#12141A] text-xs font-bold text-slate-200 disabled:opacity-35"
             >
-              Clear
+              {ui.clearLabel}
             </button>
             <button
               type="button"
@@ -816,7 +817,7 @@ export function SignCameraPanel({
             >
               <Volume2 className="w-4 h-4" />
               <Check className="w-4 h-4" />
-              Speak &amp; Send
+              {ui.speakAndSend}
             </button>
           </div>
         </div>

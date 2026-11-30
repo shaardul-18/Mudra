@@ -130,6 +130,8 @@ export class WebSpeechProvider implements SpeechProvider {
       const codeMap: Record<string, SpeechErrorEvent['code']> = {
         'not-allowed': 'permission-denied',
         'service-not-allowed': 'unavailable',
+        'language-not-supported': 'unavailable',
+        'audio-capture': 'unavailable',
         'network': 'network',
         'no-speech': 'no-speech',
         'aborted': 'aborted',

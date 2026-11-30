@@ -150,7 +150,7 @@ export function MudraHome() {
     });
 
     const idleTimer = setTimeout(() => {
-      if (!accessibility.lowBandwidth && voiceMode === 'whisper') {
+      if (!accessibility.lowBandwidth && (voiceMode === 'whisper' || inputLang !== 'en-IN')) {
         void speechManager.prewarm({
           preloadWhisper: true,
           onStatus: (msg) => setMicWarmNote(msg === 'Voice ready' ? null : msg),
@@ -171,7 +171,7 @@ export function MudraHome() {
       };
     }
     return () => clearTimeout(idleTimer);
-  }, [accessibility.lowBandwidth, setupCompleted, voiceMode, ttsLang, setActiveProvider, setVoiceMissingWarning]);
+  }, [accessibility.lowBandwidth, inputLang, setupCompleted, voiceMode, ttsLang, setActiveProvider, setVoiceMissingWarning]);
 
   useEffect(() => {
     if (messages.length > 0 || conversationState !== 'idle') {
@@ -198,7 +198,13 @@ export function MudraHome() {
   );
 
   const processHearingUtterance = useCallback(
-    async (rawText: string, confidence: number, provider: ProviderId, langOverride?: LanguageCode) => {
+    async (
+      rawText: string,
+      confidence: number,
+      provider: ProviderId,
+      langOverride?: LanguageCode,
+      englishTranslation?: string
+    ) => {
       const activeLang = langOverride ?? inputLang;
       const trimmed = rawText.trim();
       if (!trimmed) {
@@ -261,7 +267,12 @@ export function MudraHome() {
       setConversationState('thinking');
       const savedCorrections = await getWordCorrectionMap(activeLang);
       const norm = await normalizeTranscript(trimmed, activeLang, savedCorrections);
-      const gloss = await toGlossWithOptionalRefinement(norm.englishPivot || norm.normalizedText);
+      const hasUntranslatedNonLatin = /[^\u0000-\u007F]/.test(norm.englishPivot || '');
+      const pivotForGloss =
+        englishTranslation && (hasUntranslatedNonLatin || !norm.englishPivot)
+          ? englishTranslation
+          : norm.englishPivot || norm.normalizedText;
+      const gloss = await toGlossWithOptionalRefinement(pivotForGloss);
 
       addMessage({
         speaker: 'hearing',
@@ -330,7 +341,7 @@ export function MudraHome() {
         onFinal: (ev) => {
           isListeningRef.current = false;
           setInterimText('');
-          void processHearingUtterance(ev.text, ev.confidence, ev.provider);
+          void processHearingUtterance(ev.text, ev.confidence, ev.provider, undefined, ev.englishTranslation);
         },
         onError: (err) => {
           isListeningRef.current = false;
@@ -553,7 +564,7 @@ export function MudraHome() {
             className="rounded-2xl border border-[#262B38] bg-[#12141A] px-3 py-2 flex items-center justify-between gap-2.5"
           >
             <p className="text-[11px] text-slate-300 leading-snug">
-              Aid only — not a certified legal/medical interpreter. Video stays on-device.
+              {ui.noticeShort}
             </p>
             <button
               type="button"
@@ -592,7 +603,7 @@ export function MudraHome() {
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-bold text-rose-200 flex items-center gap-1.5">
                     <span className="w-2 h-2 rounded-full bg-rose-500 inline-block" />
-                    Recording ({activeLangMeta.shortLabel}) — speak, then tap Stop
+                    {ui.recordingPrompt} ({activeLangMeta.shortLabel})
                   </span>
                 </div>
                 <div className="w-full h-1 rounded-full bg-rose-950 overflow-hidden">

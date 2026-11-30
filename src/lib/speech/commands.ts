@@ -71,10 +71,10 @@ export function parseVoiceCommand(rawText: string): VoiceCommandIntent | null {
   const wordCount = normalized.split(' ').length;
   if (wordCount > 7) return null;
 
-  // Language switching ("switch to Hindi", "hindi mein", "हिन्दी में बोलो")
+  // Language switching ("switch to Hindi", "hindi mein", "हिन्दी में बोलो", "मराठीत बोला", "தமிழ்")
   const hasSwitchCue =
     /\b(switch|change|use|speak|bolo|mein|me|badlo|language)\b/i.test(normalized) ||
-    /(बदलो|बोलो|में|भाषा)/u.test(normalized);
+    /(बदलो|बोलो|में|भाषा|मराठी|मराठीत|தமிழில்|తెలుగులో|বাংলায়|ગુજરાતીમાં|ಕನ್ನಡದಲ್ಲಿ|മലയാളത്തിൽ|ਪੰਜਾਬੀ|ଓଡ଼ିଆରେ)/u.test(normalized);
 
   if (hasSwitchCue) {
     for (const entry of LANGUAGE_SWITCH_PHRASES) {
@@ -86,15 +86,15 @@ export function parseVoiceCommand(rawText: string): VoiceCommandIntent | null {
 
   const commandTable: Array<{ phrases: string[]; intent: VoiceCommandIntent; maxDist?: number }> = [
     {
-      phrases: ['repeat', 'say again', 'dobara', 'phir se', 'fir se', 'दोबारा', 'फिर से'],
+      phrases: ['repeat', 'say again', 'dobara', 'phir se', 'fir se', 'दोबारा', 'फिर से', 'पुन्हा', 'மீண்டும்', 'మళ్ళీ'],
       intent: { type: 'repeat' },
     },
     {
-      phrases: ['slower', 'slow down', 'slowly', 'dheere', 'dhire', 'धीरे', 'आराम से'],
+      phrases: ['slower', 'slow down', 'slowly', 'dheere', 'dhire', 'धीरे', 'आराम से', 'हळू', 'மெதுவாக'],
       intent: { type: 'slower' },
     },
     {
-      phrases: ['faster', 'speed up', 'tez', 'तेज़', 'जल्दी'],
+      phrases: ['faster', 'speed up', 'tez', 'तेज़', 'जल्दी', 'लवकर', 'வேகமாக'],
       intent: { type: 'faster' },
     },
     {

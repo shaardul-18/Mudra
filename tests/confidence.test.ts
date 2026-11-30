@@ -43,5 +43,10 @@ describe('Confidence safety gates and sentence builder', () => {
     expect(buildSentenceFromGlosses(['HOSPITAL', 'WHERE'], 'en-IN')).toBe(
       'Where is the hospital?'
     );
+    expect(buildSentenceFromGlosses(['HELLO', 'I', 'NEED', 'HELP'], 'mr-IN')).toBe(
+      'नमस्कार, मला मदतीची गरज आहे'
+    );
+    expect(buildSentenceFromGlosses(['GOODBYE'], 'ta-IN')).toBe('போய் வருகிறேன்');
+    expect(buildSentenceFromGlosses(['SORRY'], 'gu-IN')).toBe('મને માફ કરશો');
   });
 });
