@@ -31,19 +31,20 @@ import { useMudraStore } from '@/store/useMudraStore';
 import { getDictionary } from '@/lib/i18n';
 import { triggerHaptic } from '@/lib/utils/haptics';
 
-const DEMO_SIGN_WORDS = ['HELLO', 'HELP', 'DOCTOR', 'PAIN', 'WATER', 'YES', 'NO', 'THANK-YOU'];
-const QUICK_WORD_CHIPS = ['I', 'NEED', 'HELP', 'THANK-YOU', 'PAIN', 'DOCTOR', 'WATER', 'FOOD', 'YES', 'NO'];
+const DEMO_SIGN_WORDS = ['HELLO', 'THANK-YOU', 'SORRY', 'GOODBYE', 'HELP', 'DOCTOR', 'PAIN', 'WATER', 'YES', 'NO'];
+const QUICK_WORD_CHIPS = ['HELLO', 'I', 'NEED', 'HELP', 'THANK-YOU', 'SORRY', 'GOODBYE', 'PAIN', 'DOCTOR', 'WATER', 'FOOD', 'YES', 'NO'];
 
 const WORD_POSE_HINTS = [
-  ['Open Palm Wave', 'HELLO'],
-  ['Chin -> Forward / 4 Flat', 'THANK-YOU'],
+  ['Open Palm / Gentle Wave', 'HELLO'],
+  ['Open-Close Flap / Fast Wave', 'GOODBYE'],
+  ['Chin Sweep / 4 Flat Together', 'THANK-YOU'],
+  ['Fist at Chest / Rub Chest', 'SORRY'],
+  ['Fist Up High (Still)', 'YES'],
   ['Point at Chest / Pinky', 'I'],
   ['Cupped C-Hand', 'NEED'],
   ['Pinch Tips Together', 'FOOD'],
   ['Thumb Up', 'HELP / GOOD'],
   ['Thumb Down', 'BAD'],
-  ['Closed Fist (Still)', 'YES'],
-  ['Fist Moving at Chest', 'SORRY'],
   ['Pinch (Thumb+Index)', 'NO'],
   ['OK Pinch (3 up)', 'OK'],
   ['Thumb + Pinky', 'CALL'],
@@ -97,8 +98,9 @@ export function SignCameraPanel({
   const hasCustomSignsRef = useRef(false);
   const mockRef = useRef<MockRecognizer>(new MockRecognizer());
   const smootherRef = useRef<RecognizerSmoother>(
-    new RecognizerSmoother({ holdMs: 500, cooldownMs: 850, requireChangeToRepeat: true })
+    new RecognizerSmoother({ holdMs: 320, cooldownMs: 1050, requireChangeToRepeat: true })
   );
+  const switchedCpuRef = useRef(false);
   const fpsMonitorRef = useRef<FpsMonitor>(new FpsMonitor());
   const windowRef = useRef<LandmarkFrame[]>([]);
 
@@ -315,13 +317,19 @@ export function SignCameraPanel({
         lastInferMs = now;
         const stats = fpsMonitorRef.current.recordFrame(now);
 
-        // Auto-enable 1-hand fast mode if device CPU drops below 12 FPS
-        if (stats.downscaled && !fastSingleHand) {
-          void pipeline.setMaxHands(1);
+        // Auto-enable 1-hand fast mode + switch stalled WebGL GPU to CPU SIMD if FPS drops < 12
+        if (stats.downscaled) {
+          if (!fastSingleHand) void pipeline.setMaxHands(1);
+          if (pipeline.activeDelegate === 'GPU' && stats.fps < 9 && frameCounter >= 18 && !switchedCpuRef.current) {
+            switchedCpuRef.current = true;
+            void pipeline.switchDelegate('CPU').then((res) => {
+              if (res.ok) setDelegateInfo(`Trained ISL (${res.delegate})`);
+            });
+          }
         }
 
         frameCounter += 1;
-        if (frameCounter % 20 === 0 && lumaCanvasRef.current) {
+        if (frameCounter % 45 === 0 && lumaCanvasRef.current) {
           const luma = estimateFrameBrightness(video, lumaCanvasRef.current);
           setLowLight(luma < 42);
         }
@@ -339,7 +347,7 @@ export function SignCameraPanel({
           if (hasHands) {
             missCount = 0;
             windowRef.current.push(bundle.frame);
-            if (windowRef.current.length > 8) windowRef.current.shift();
+            if (windowRef.current.length > 10) windowRef.current.shift();
 
             let guesses: Guess[] = [];
             if (hybridRef.current) {
@@ -686,7 +694,7 @@ export function SignCameraPanel({
           )}
 
           <div className="flex items-center justify-between text-xs text-slate-400">
-            <span>Hold ~0.5s (≥85% auto-adds, or tap chip)</span>
+            <span>Hold ~0.3s (≥85% auto-adds, or tap chip)</span>
             {repeatHint && (
               <span className="font-bold text-rose-400">
                 {dict.pleaseRepeat}

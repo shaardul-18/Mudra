@@ -16,6 +16,7 @@ const GLOSS_TO_WORD: Record<string, string> = {
   'WATER': 'water',
   'FOOD': 'food',
   'HELLO': 'hello',
+  'GOODBYE': 'goodbye',
   'THANK-YOU': 'thank you',
   'PLEASE': 'please',
   'SORRY': 'sorry',
@@ -153,9 +154,29 @@ const SINGLE_GLOSS_TRANSLATIONS: Record<string, Partial<Record<LanguageCode, str
     'hi-IN': 'कृपया',
     'mr-IN': 'कृपया',
   },
+  GOODBYE: {
+    'en-IN': 'Goodbye',
+    'hi-IN': 'अलविदा',
+    'mr-IN': 'निरोप घेतो',
+    'ta-IN': 'போய் வருகிறேன்',
+    'te-IN': 'వీడ్కోలు',
+    'bn-IN': 'বিদায়',
+    'gu-IN': 'આવજો',
+    'kn-IN': 'ವಿದಾಯ',
+    'ml-IN': 'വിട',
+    'pa-IN': 'ਅਲਵਿਦਾ',
+    'or-IN': 'ବିଦାୟ',
+  },
 };
 
 const PHRASE_TRANSLATIONS: Array<{ match: string; byLang: Partial<Record<LanguageCode, string>> }> = [
+  {
+    match: 'THANK-YOU GOODBYE',
+    byLang: {
+      'en-IN': 'Thank you, goodbye',
+      'hi-IN': 'धन्यवाद, अलविदा',
+    },
+  },
   {
     match: 'I NEED DOCTOR',
     byLang: SINGLE_GLOSS_TRANSLATIONS.DOCTOR!,

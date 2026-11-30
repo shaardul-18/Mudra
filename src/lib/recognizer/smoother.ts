@@ -77,9 +77,9 @@ export class RecognizerSmoother {
       return { smoothedTop3: [], committed: null, holdProgress: 0 };
     }
 
-    // Compact 3-frame window keeps camera snappy on 10-24fps mobile devices
+    // Fast 2-frame smoothing window keeps sign switching responsive even on 8-20fps cameras
     this.recentGuesses.push(guesses.slice(0, 3));
-    if (this.recentGuesses.length > 3) {
+    if (this.recentGuesses.length > 2) {
       this.recentGuesses.shift();
     }
 

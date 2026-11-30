@@ -47,6 +47,47 @@ export async function warmMediaPipePipeline(): Promise<void> {
   await pipeline.init();
 }
 
+async function buildBundleWithDelegate(
+  delegate: 'GPU' | 'CPU',
+  numHands: number
+): Promise<{
+  gestureRecognizer: GestureRecognizerLike | null;
+  handLandmarker: HandLandmarkerLike | null;
+  delegate: 'GPU' | 'CPU';
+}> {
+  const vision = await import('@mediapipe/tasks-vision');
+  const wasmBase = process.env.NEXT_PUBLIC_MEDIAPIPE_WASM_PATH || '/mediapipe/wasm';
+  const filesetResolver = await vision.FilesetResolver.forVisionTasks(wasmBase);
+
+  try {
+    const gesture = (await vision.GestureRecognizer.createFromOptions(filesetResolver, {
+      baseOptions: {
+        modelAssetPath: '/mediapipe/models/gesture_recognizer.task',
+        delegate,
+      },
+      runningMode: 'VIDEO',
+      numHands,
+      minHandDetectionConfidence: 0.45,
+      minHandPresenceConfidence: 0.45,
+      minTrackingConfidence: 0.45,
+    })) as unknown as GestureRecognizerLike;
+    return { gestureRecognizer: gesture, handLandmarker: null, delegate };
+  } catch {
+    const hand = (await vision.HandLandmarker.createFromOptions(filesetResolver, {
+      baseOptions: {
+        modelAssetPath: '/mediapipe/models/hand_landmarker.task',
+        delegate,
+      },
+      runningMode: 'VIDEO',
+      numHands,
+      minHandDetectionConfidence: 0.45,
+      minHandPresenceConfidence: 0.45,
+      minTrackingConfidence: 0.45,
+    })) as unknown as HandLandmarkerLike;
+    return { gestureRecognizer: null, handLandmarker: hand, delegate };
+  }
+}
+
 /**
  * Lazy-loaded MediaPipe Tasks Vision pipeline using local matching WASM (/mediapipe/wasm)
  * and local models (/mediapipe/models/gesture_recognizer.task + hand_landmarker.task).
@@ -59,16 +100,16 @@ export class LazyMediaPipePipeline {
   public activeDelegate: 'GPU' | 'CPU' = 'GPU';
   private initialized = false;
 
-  async init(): Promise<{ ok: boolean; delegate: 'GPU' | 'CPU'; error?: string }> {
-    if (cachedBundle && (cachedBundle.gestureRecognizer || cachedBundle.handLandmarker)) {
+  async init(preferredDelegate?: 'GPU' | 'CPU'): Promise<{ ok: boolean; delegate: 'GPU' | 'CPU'; error?: string }> {
+    if (
+      cachedBundle &&
+      (cachedBundle.gestureRecognizer || cachedBundle.handLandmarker) &&
+      (!preferredDelegate || cachedBundle.delegate === preferredDelegate)
+    ) {
       this.gestureRecognizer = cachedBundle.gestureRecognizer;
       this.handLandmarker = cachedBundle.handLandmarker;
       this.activeDelegate = cachedBundle.delegate;
       this.initialized = true;
-      return { ok: true, delegate: this.activeDelegate };
-    }
-
-    if (this.initialized && (this.gestureRecognizer || this.handLandmarker)) {
       return { ok: true, delegate: this.activeDelegate };
     }
 
@@ -85,60 +126,29 @@ export class LazyMediaPipePipeline {
 
     initInFlight = (async () => {
       try {
-        const vision = await import('@mediapipe/tasks-vision');
-        const wasmBase = process.env.NEXT_PUBLIC_MEDIAPIPE_WASM_PATH || '/mediapipe/wasm';
-        const filesetResolver = await vision.FilesetResolver.forVisionTasks(wasmBase);
-
-        const createWithDelegate = async (delegate: 'GPU' | 'CPU') => {
+        if (preferredDelegate === 'CPU') {
+          cachedBundle?.gestureRecognizer?.close();
+          cachedBundle?.handLandmarker?.close();
+          const cpuSet = await buildBundleWithDelegate('CPU', activeMaxHands);
+          cachedBundle = cpuSet;
+        } else {
           try {
-            const gesture = (await vision.GestureRecognizer.createFromOptions(filesetResolver, {
-              baseOptions: {
-                modelAssetPath: '/mediapipe/models/gesture_recognizer.task',
-                delegate,
-              },
-              runningMode: 'VIDEO',
-              numHands: activeMaxHands,
-              minHandDetectionConfidence: 0.45,
-              minHandPresenceConfidence: 0.45,
-              minTrackingConfidence: 0.45,
-            })) as unknown as GestureRecognizerLike;
-            return { gesture, hand: null };
+            const gpuSet = await buildBundleWithDelegate('GPU', activeMaxHands);
+            cachedBundle?.gestureRecognizer?.close();
+            cachedBundle?.handLandmarker?.close();
+            cachedBundle = gpuSet;
           } catch {
-            const hand = (await vision.HandLandmarker.createFromOptions(filesetResolver, {
-              baseOptions: {
-                modelAssetPath: '/mediapipe/models/hand_landmarker.task',
-                delegate,
-              },
-              runningMode: 'VIDEO',
-              numHands: activeMaxHands,
-              minHandDetectionConfidence: 0.45,
-              minHandPresenceConfidence: 0.45,
-              minTrackingConfidence: 0.45,
-            })) as unknown as HandLandmarkerLike;
-            return { gesture: null, hand };
+            const cpuSet = await buildBundleWithDelegate('CPU', activeMaxHands);
+            cachedBundle?.gestureRecognizer?.close();
+            cachedBundle?.handLandmarker?.close();
+            cachedBundle = cpuSet;
           }
-        };
-
-        try {
-          const gpuSet = await createWithDelegate('GPU');
-          this.gestureRecognizer = gpuSet.gesture;
-          this.handLandmarker = gpuSet.hand;
-          this.activeDelegate = 'GPU';
-        } catch {
-          const cpuSet = await createWithDelegate('CPU');
-          this.gestureRecognizer = cpuSet.gesture;
-          this.handLandmarker = cpuSet.hand;
-          this.activeDelegate = 'CPU';
         }
 
+        this.gestureRecognizer = cachedBundle.gestureRecognizer;
+        this.handLandmarker = cachedBundle.handLandmarker;
+        this.activeDelegate = cachedBundle.delegate;
         this.initialized = Boolean(this.gestureRecognizer || this.handLandmarker);
-        if (this.initialized) {
-          cachedBundle = {
-            gestureRecognizer: this.gestureRecognizer,
-            handLandmarker: this.handLandmarker,
-            delegate: this.activeDelegate,
-          };
-        }
         return { ok: this.initialized, delegate: this.activeDelegate };
       } catch (err) {
         return {
@@ -152,6 +162,17 @@ export class LazyMediaPipePipeline {
     })();
 
     return initInFlight;
+  }
+
+  /**
+   * Switches execution delegate (useful when WebGL GPU readback stalls at <10 fps on laptops).
+   */
+  async switchDelegate(delegate: 'GPU' | 'CPU'): Promise<{ ok: boolean; delegate: 'GPU' | 'CPU' }> {
+    if (this.activeDelegate === delegate && cachedBundle?.delegate === delegate) {
+      return { ok: true, delegate };
+    }
+    const res = await this.init(delegate);
+    return { ok: res.ok, delegate: res.delegate };
   }
 
   /**

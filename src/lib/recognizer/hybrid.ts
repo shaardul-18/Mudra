@@ -63,10 +63,10 @@ export function analyzeHandState(hand: number[][]): {
   const thumbStraight = cosAngle3(sub3(hand[3]!, hand[2]!), sub3(hand[4]!, hand[3]!));
   const thumbOutReach = dist3(hand[4]!, hand[17]!) / palmSize;
   const thumbIndexGap = dist3(hand[4]!, hand[5]!) / palmSize;
-  const thumb = thumbOutReach > 0.86 && thumbIndexGap > 0.48 && thumbStraight > 0.34;
+  const thumb = thumbOutReach > 0.94 && thumbIndexGap > 0.48 && thumbStraight > 0.36;
 
   let ambiguousFingers = 0;
-  const evalFinger = (mcp: number, pip: number, dip: number, tip: number, softCos = 0.3): boolean => {
+  const evalFinger = (mcp: number, pip: number, dip: number, tip: number, softCos = 0.52): boolean => {
     const boneMcpPip = sub3(hand[pip]!, hand[mcp]!);
     const bonePipDip = sub3(hand[dip]!, hand[pip]!);
     const boneDipTip = sub3(hand[tip]!, hand[dip]!);
@@ -105,9 +105,7 @@ export function analyzeHandState(hand: number[][]): {
     pointingDir = 'down';
   }
 
-  // Detect index pointing toward self/chest ("I" / "ME"):
-  // Supports pointing inward (+Z back toward torso or foreshortened along Z axis),
-  // pointing downward, or pointing sideways across center chest.
+  // Detect index pointing toward self/chest ("I" / "ME")
   const idx3 = dist3(hand[5]!, hand[8]!);
   const idx2 = dist2(hand[5]!, hand[8]!);
   const dzChest = (hand[8]![2] ?? 0) - (hand[5]![2] ?? 0); // +Z = toward signer's chest
@@ -177,9 +175,10 @@ function analyzeWindowMotion(window: LandmarkFrame[]): {
   minWristY: number;
   recentVelocity: number;
   moving: boolean;
+  fingerFlaps: number;
 } {
-  // Use only recent ~6 frames so moving the hand into frame never mimics a live wave
-  const withHands = window.filter((f) => f.hands.length > 0).slice(-6);
+  const allHands = window.filter((f) => f.hands.length > 0);
+  const withHands = allHands.slice(-6);
   if (withHands.length < 2) {
     const wy = withHands[0]?.hands[0]?.[0]?.[1] ?? 0.5;
     return {
@@ -190,6 +189,7 @@ function analyzeWindowMotion(window: LandmarkFrame[]): {
       minWristY: wy,
       recentVelocity: 0,
       moving: false,
+      fingerFlaps: 0,
     };
   }
 
@@ -222,6 +222,22 @@ function analyzeWindowMotion(window: LandmarkFrame[]): {
     }
   }
 
+  // Detect open <-> bent/closed finger flaps ("bye-bye" wave) over recent ~10 frames
+  let fingerFlaps = 0;
+  let prevOpen: boolean | null = null;
+  for (const f of allHands.slice(-10)) {
+    const h = f.hands[0]!;
+    const st = analyzeHandState(h);
+    const isOpen = st.index && st.middle && st.ring;
+    const isBent = !st.index && !st.middle && !st.ring;
+    if (isOpen || isBent) {
+      if (prevOpen !== null && prevOpen !== isOpen) {
+        fingerFlaps++;
+      }
+      prevOpen = isOpen;
+    }
+  }
+
   const avgPalm = palmSum / withHands.length;
   const horizontalSpan = (maxX - minX) / avgPalm;
   const verticalSpan = (maxY - minY) / avgPalm;
@@ -240,19 +256,21 @@ function analyzeWindowMotion(window: LandmarkFrame[]): {
     dyDown,
     minWristY: minY,
     recentVelocity,
-    moving: horizontalSpan > 0.24 || verticalSpan > 0.24,
+    moving: horizontalSpan > 0.22 || verticalSpan > 0.22,
+    fingerFlaps,
   };
 }
 
 /**
  * Responsive 3D Hybrid Sign Recognizer:
+ * - Cleanly separates single-hand HELLO, THANK-YOU, SORRY, GOODBYE with zero depth-noise conflicts
+ * - Motion latching (~700ms) keeps dynamic gestures (THANK-YOU chin sweep, SORRY fist rub, GOODBYE flap) locked while committing
  * - True 3D bone angles + chest-depth awareness ("I" vs "WHERE" vs "YOU")
- * - Reliable "THANK-YOU" (forward/chin salute or flat hand together) separated cleanly from "HELLO" & "WATER"
- * - Complete conversational ISL word vocabulary including "NEED" (C-hand), "FOOD" (pinch), "DOCTOR", "WATER", "HELP", "PAIN", "PLEASE", "SORRY"
- * - Distinct 'words' and 'spell' modes with transition dampening
  */
 export class HybridSignRecognizer {
   readonly mlp = new TrainedMlpRecognizer();
+  private motionLatch: { gloss: string; untilMs: number; family: string } | null = null;
+  private lastFrameT = -1;
 
   async init(): Promise<boolean> {
     return this.mlp.load();
@@ -283,6 +301,12 @@ export class HybridSignRecognizer {
     const latest = [...window].reverse().find((f) => f.hands.length > 0);
     if (!latest) return [];
 
+    // Clear temporal latch if timeline restarted or non-sequential test frame arrived
+    if (latest.t <= this.lastFrameT || window.length < 2) {
+      this.motionLatch = null;
+    }
+    this.lastFrameT = latest.t;
+
     const candidates = new Map<string, number>();
     const addScore = (gloss: string, score: number) => {
       const prev = candidates.get(gloss) ?? 0;
@@ -295,7 +319,27 @@ export class HybridSignRecognizer {
 
     const gName = mediapipeGesture?.categoryName ?? 'None';
     const gScore = mediapipeGesture?.score ?? 0;
-    const isTransitioning = motion.recentVelocity > 0.24;
+    const isTransitioning = motion.recentVelocity > 0.25;
+
+    const handFamily = st1.index && st1.middle && st1.ring
+      ? 'palm'
+      : !st1.index && !st1.middle && !st1.ring && !st1.pinky
+        ? 'fist'
+        : st1.index && !st1.middle
+          ? 'index'
+          : 'other';
+
+    if (this.motionLatch && (latest.t > this.motionLatch.untilMs || this.motionLatch.family !== handFamily)) {
+      if (!(this.motionLatch.gloss === 'GOODBYE' && motion.fingerFlaps >= 1)) {
+        this.motionLatch = null;
+      }
+    }
+
+    const latchGesture = (gloss: string, family: string, durationMs = 700) => {
+      if (window.length >= 2) {
+        this.motionLatch = { gloss, family, untilMs: latest.t + durationMs };
+      }
+    };
 
     if (mode === 'spell') {
       const {
@@ -407,12 +451,12 @@ export class HybridSignRecognizer {
           addScore('WHAT', 0.91);
           addScore('WAIT', 0.78);
         } else if (bothFist) {
-          addScore('SORRY', 0.9);
+          addScore('SORRY', 0.91);
           addScore('YES', 0.75);
         }
       }
 
-      // 2. Open palm / flat hand: separate THANK-YOU vs HELLO vs PLEASE vs STOP
+      // 2. Single-hand Open Palm family: cleanly separate HELLO vs THANK-YOU vs GOODBYE vs PLEASE
       const allFourUp = st1.index && st1.middle && st1.ring && st1.pinky;
       const flatSaluteBase =
         st1.index &&
@@ -421,56 +465,76 @@ export class HybridSignRecognizer {
         (st1.pinky ||
           (gName === 'Open_Palm' && gScore >= 0.6 && st1.spreadIndexMiddle < 0.42) ||
           st1.spreadIndexMiddle < 0.36);
+
       const hand = latest.hands[0]!;
       const palmHorizontalDistY = Math.abs((hand[9]?.[1] ?? 0) - st1.wristY) / st1.palmSize;
-      const tipDz = (hand[12]?.[2] ?? 0) - (hand[0]?.[2] ?? 0);
-      const flatTiltedForward =
-        palmHorizontalDistY < 0.8 || tipDz < -0.03 || tipDz > 0.04;
+      // Only genuine steep chin-forward tilt (>50 deg) — never tiny natural camera angle noise
+      const steepForwardTilt = palmHorizontalDistY < 0.62;
+      const chinDownSweep = motion.minWristY < 0.65 && motion.dyDown > 0.06;
+
+      const isGoodbyeFlap = motion.fingerFlaps >= 1;
+      const isGoodbyeWave =
+        allFourUp &&
+        (isGoodbyeFlap ||
+          motion.oscillationsX >= 2 ||
+          (motion.oscillationsX >= 1 && motion.horizontalSpan > 0.58 && motion.minWristY < 0.45));
 
       const isThankYouGesture =
+        !isGoodbyeFlap &&
         flatSaluteBase &&
-        (flatTiltedForward ||
-          (motion.minWristY < 0.68 && motion.dyDown > 0.045) ||
+        (steepForwardTilt ||
+          chinDownSweep ||
           (!st1.thumb && st1.spreadIndexMiddle < 0.37) ||
-          (st1.spreadIndexMiddle < 0.28 && st1.wristY < 0.72));
+          (st1.spreadIndexMiddle < 0.32 && st1.wristY < 0.74));
 
       const isHelloWave =
-        allFourUp &&
+        (allFourUp || (gName === 'Open_Palm' && gScore >= 0.6)) &&
         !isThankYouGesture &&
-        st1.spreadIndexMiddle >= 0.26 &&
-        (motion.oscillationsX >= 1 || motion.horizontalSpan > 0.36);
+        !isGoodbyeWave &&
+        (motion.oscillationsX >= 1 || motion.horizontalSpan > 0.25);
 
-      if (isThankYouGesture) {
+      if (this.motionLatch?.gloss === 'GOODBYE' || isGoodbyeWave) {
+        latchGesture('GOODBYE', 'palm', 750);
+        addScore('GOODBYE', 0.93);
+        addScore('HELLO', 0.78);
+      } else if (this.motionLatch?.gloss === 'THANK-YOU' || isThankYouGesture) {
+        if (chinDownSweep) latchGesture('THANK-YOU', 'palm', 750);
         addScore('THANK-YOU', 0.92);
         addScore('PLEASE', 0.76);
-      } else if (isHelloWave) {
-        addScore('HELLO', 0.92);
-        addScore('WAIT', 0.74);
-      } else if (allFourUp) {
-        if (motion.moving && st1.wristY > 0.55) {
-          addScore('PLEASE', 0.89);
-          addScore('THANK-YOU', 0.77);
-        } else if (!st1.thumb) {
-          addScore('THANK-YOU', 0.83);
-          addScore('STOP', 0.78);
-          addScore('HELLO', 0.72);
+      } else if (this.motionLatch?.gloss === 'HELLO' || isHelloWave) {
+        if (isHelloWave) latchGesture('HELLO', 'palm', 650);
+        addScore('HELLO', 0.93);
+        addScore('GOODBYE', 0.78);
+      } else if (allFourUp || (gName === 'Open_Palm' && gScore >= 0.65)) {
+        if (motion.moving && st1.wristY > 0.62) {
+          addScore('PLEASE', 0.9);
+          addScore('THANK-YOU', 0.78);
         } else {
-          // Keep stationary splayed palm safely < 0.85 so HELLO never auto-spams
-          addScore('HELLO', 0.81);
-          addScore('THANK-YOU', 0.79);
-          addScore('STOP', 0.76);
+          // Upright open palm reliably triggers HELLO once (RequireChangeToRepeat prevents spam)
+          addScore('HELLO', 0.89);
+          addScore('THANK-YOU', 0.77);
+          addScore('GOODBYE', 0.75);
         }
       }
 
-      // 3. Single-hand words (explicitly covers C-hand NEED, Pinch FOOD, Chest I, etc.)
-      if (gName === 'Closed_Fist' && gScore >= 0.6 && !st1.curvedAll && !st1.fingersTouchingThumb) {
-        if (motion.moving && st1.wristY > 0.48) {
-          addScore('SORRY', 0.89);
-          addScore('YES', 0.75);
+      // 3. Fist family: SORRY (chest height wristY >= 0.54 OR moving fist rub, latched) vs YES (upper still fist)
+      const isFist =
+        (gName === 'Closed_Fist' && gScore >= 0.58 && !st1.curvedAll && !st1.fingersTouchingThumb) ||
+        (!st1.thumb && !st1.index && !st1.middle && !st1.ring && !st1.pinky && !st1.curvedAll && !st1.fingersTouchingThumb);
+
+      if (isFist) {
+        if (this.motionLatch?.gloss === 'SORRY' || motion.moving || st1.wristY >= 0.54) {
+          if (motion.moving) latchGesture('SORRY', 'fist', 750);
+          addScore('SORRY', 0.92);
+          addScore('YES', 0.74);
         } else {
-          addScore('YES', Math.min(0.92, Math.max(0.88, gScore)));
+          addScore('YES', 0.91);
+          addScore('SORRY', 0.74);
         }
-      } else if (gName === 'Thumb_Up' && gScore >= 0.6) {
+      }
+
+      // 4. Other crisp single-hand words
+      if (gName === 'Thumb_Up' && gScore >= 0.6) {
         addScore('HELP', Math.min(0.92, Math.max(0.89, gScore)));
         addScore('GOOD', 0.82);
       } else if (gName === 'Thumb_Down' && gScore >= 0.6) {
@@ -511,16 +575,13 @@ export class HybridSignRecognizer {
           addScore('HELP', 0.91);
           addScore('GOOD', 0.82);
         }
-      } else if (!thumb && !index && !middle && !ring && !pinky) {
-        if (motion.moving && st1.wristY > 0.48) {
-          addScore('SORRY', 0.89);
-          addScore('YES', 0.74);
-        } else {
-          addScore('YES', 0.9);
-          addScore('SORRY', 0.72);
-        }
       } else if (!thumb && index && !middle && !ring && !pinky) {
-        if (motion.oscillationsX >= 1 || (motion.horizontalSpan > 0.34 && !pointingAtSelf)) {
+        if (
+          this.motionLatch?.gloss === 'WHERE' ||
+          motion.oscillationsX >= 1 ||
+          (motion.horizontalSpan > 0.34 && !pointingAtSelf)
+        ) {
+          if (motion.oscillationsX >= 1) latchGesture('WHERE', 'index', 650);
           addScore('WHERE', 0.91);
         } else if (pointingAtSelf) {
           addScore('I', 0.91);
@@ -543,11 +604,11 @@ export class HybridSignRecognizer {
           addScore('HOSPITAL', 0.77);
           addScore('NAME', 0.74);
         } else {
-          addScore('PLEASE', 0.88);
+          addScore('PLEASE', 0.89);
           addScore('DOCTOR', 0.78);
           addScore('WAIT', 0.73);
         }
-      } else if (index && middle && ring && !pinky && !isThankYouGesture) {
+      } else if (index && middle && ring && !pinky && !isThankYouGesture && !isGoodbyeFlap) {
         addScore('WATER', 0.91);
         addScore('MEDICINE', 0.74);
       } else if (thumb && !index && !middle && !ring && pinky) {
@@ -564,7 +625,7 @@ export class HybridSignRecognizer {
       (st1.ambiguousFingers >= 2 ? 0.78 : 1) *
       (isTransitioning ? 0.75 : 1);
 
-    const immuneFromTransition = new Set(['HELLO', 'WHERE', 'THANK-YOU', 'PLEASE', 'SORRY']);
+    const immuneFromTransition = new Set(['HELLO', 'GOODBYE', 'WHERE', 'THANK-YOU', 'PLEASE', 'SORRY']);
 
     return Array.from(candidates.entries())
       .map(([gloss, conf]) => ({

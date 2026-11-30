@@ -170,7 +170,7 @@ describe('Biomechanical features & Trained ISL MLP', () => {
     );
     expect(tyTiltGuess[0]?.gloss).toBe('THANK-YOU');
 
-    // Stationary Open_Palm stays < 0.85 so HELLO does not spam on hold
+    // Stationary Open_Palm now emits HELLO cleanly (>=0.85); smoother's requireChangeToRepeat prevents spam
     const openSpreadHand = makeRealLikeHand([1, 1, 1, 1, 1], 1.35);
     const stationaryHello = hybrid.predict(
       [{ t: 0, hands: [openSpreadHand] }],
@@ -178,7 +178,32 @@ describe('Biomechanical features & Trained ISL MLP', () => {
       'words'
     );
     expect(stationaryHello[0]?.gloss).toBe('HELLO');
-    expect(stationaryHello[0]?.confidence ?? 1).toBeLessThan(0.85);
+    expect(stationaryHello[0]?.confidence ?? 0).toBeGreaterThanOrEqual(0.85);
+
+    // Open-close finger flap wave ("bye-bye") -> 'GOODBYE'
+    const curledPalm = makeRealLikeHand([0.2, 0.1, 0.1, 0.1, 0.1], 0.5);
+    const goodbyeFrames = [
+      { t: 100, hands: [openSpreadHand] },
+      { t: 220, hands: [curledPalm] },
+      { t: 340, hands: [openSpreadHand] },
+    ];
+    const byeGuess = hybrid.predict(goodbyeFrames, null, 'words');
+    expect(byeGuess[0]?.gloss).toBe('GOODBYE');
+
+    // Fist on chest (wristY >= 0.54) or rubbing chest -> 'SORRY'
+    const fistUpper = curledPalm.map(([x, y, z]) => [x!, y! - 0.35, z!]);
+    const yesGuess = hybrid.predict(
+      [{ t: 0, hands: [fistUpper] }],
+      { categoryName: 'Closed_Fist', score: 0.9 },
+      'words'
+    );
+    expect(yesGuess[0]?.gloss).toBe('YES');
+    const sorryGuess = hybrid.predict(
+      [{ t: 0, hands: [curledPalm] }],
+      { categoryName: 'Closed_Fist', score: 0.9 },
+      'words'
+    );
+    expect(sorryGuess[0]?.gloss).toBe('SORRY');
 
     // Flat 3 fingers together (pinky foreshortened during chin salute) -> 'THANK-YOU', NOT 'WATER'
     const flat3Together = makeRealLikeHand([0.1, 1, 1, 1, 0.2], 0.35);
