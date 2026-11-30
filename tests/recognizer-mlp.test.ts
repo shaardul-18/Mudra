@@ -180,15 +180,26 @@ describe('Biomechanical features & Trained ISL MLP', () => {
     expect(stationaryHello[0]?.gloss).toBe('HELLO');
     expect(stationaryHello[0]?.confidence ?? 0).toBeGreaterThanOrEqual(0.85);
 
-    // Open-close finger flap wave ("bye-bye") -> 'GOODBYE'
+    // Open-close finger flap wave ("bye-bye" x2 cycles) -> 'GOODBYE'
     const curledPalm = makeRealLikeHand([0.2, 0.1, 0.1, 0.1, 0.1], 0.5);
     const goodbyeFrames = [
       { t: 100, hands: [openSpreadHand] },
-      { t: 220, hands: [curledPalm] },
-      { t: 340, hands: [openSpreadHand] },
+      { t: 200, hands: [curledPalm] },
+      { t: 300, hands: [openSpreadHand] },
+      { t: 400, hands: [curledPalm] },
+      { t: 500, hands: [openSpreadHand] },
     ];
     const byeGuess = hybrid.predict(goodbyeFrames, null, 'words');
     expect(byeGuess[0]?.gloss).toBe('GOODBYE');
+
+    // Sideways upright open hand beside face (thumb hidden, fingers together) -> 'HELLO', NOT 'THANK-YOU' or 'GOODBYE'
+    const sideSaluteHello = makeRealLikeHand([0.1, 1, 1, 1, 1], 0.4);
+    const sideHello = hybrid.predict(
+      [{ t: 0, hands: [sideSaluteHello] }],
+      { categoryName: 'Open_Palm', score: 0.9 },
+      'words'
+    );
+    expect(sideHello[0]?.gloss).toBe('HELLO');
 
     // Fist on chest (wristY >= 0.54) or rubbing chest -> 'SORRY'
     const fistUpper = curledPalm.map(([x, y, z]) => [x!, y! - 0.35, z!]);
@@ -205,10 +216,13 @@ describe('Biomechanical features & Trained ISL MLP', () => {
     );
     expect(sorryGuess[0]?.gloss).toBe('SORRY');
 
-    // Flat 3 fingers together (pinky foreshortened during chin salute) -> 'THANK-YOU', NOT 'WATER'
+    // Flat hand near chin moving downward (even with foreshortened pinky) -> 'THANK-YOU', NOT 'WATER'
     const flat3Together = makeRealLikeHand([0.1, 1, 1, 1, 0.2], 0.35);
     const tyNoPinky = hybrid.predict(
-      [{ t: 0, hands: [flat3Together] }],
+      [
+        { t: 0, hands: [flat3Together.map(([x, y, z]) => [x!, y! - 0.25, z!])] },
+        { t: 70, hands: [flat3Together.map(([x, y, z]) => [x!, y! - 0.19, z!])] },
+      ],
       { categoryName: 'Open_Palm', score: 0.88 },
       'words'
     );

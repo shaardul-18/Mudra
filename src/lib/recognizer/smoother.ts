@@ -43,6 +43,7 @@ export class RecognizerSmoother {
   private holdStartMs = 0;
   private lastEmitMs = -Infinity;
   private lastEmittedGloss: string | null = null;
+  private differentTopStreak = 0;
   private recentGuesses: Guess[][] = [];
 
   constructor(opts?: {
@@ -60,6 +61,7 @@ export class RecognizerSmoother {
     this.holdStartMs = 0;
     this.recentGuesses = [];
     this.lastEmittedGloss = null;
+    this.differentTopStreak = 0;
   }
 
   /**
@@ -110,9 +112,15 @@ export class RecognizerSmoother {
       return { smoothedTop3: [], committed: null, holdProgress: 0 };
     }
 
-    // Unlock same-word repeat lock once user clearly transitions to a different sign
+    // Unlock same-word repeat lock only after 2 consecutive frames of a different sign (ignores 1-frame flickers)
     if (this.lastEmittedGloss && top.gloss !== this.lastEmittedGloss) {
-      this.lastEmittedGloss = null;
+      this.differentTopStreak += 1;
+      if (this.differentTopStreak >= 2) {
+        this.lastEmittedGloss = null;
+        this.differentTopStreak = 0;
+      }
+    } else {
+      this.differentTopStreak = 0;
     }
 
     if (nowMs - this.lastEmitMs < this.cooldownMs) {

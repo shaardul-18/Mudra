@@ -35,9 +35,9 @@ const DEMO_SIGN_WORDS = ['HELLO', 'THANK-YOU', 'SORRY', 'GOODBYE', 'HELP', 'DOCT
 const QUICK_WORD_CHIPS = ['HELLO', 'I', 'NEED', 'HELP', 'THANK-YOU', 'SORRY', 'GOODBYE', 'PAIN', 'DOCTOR', 'WATER', 'FOOD', 'YES', 'NO'];
 
 const WORD_POSE_HINTS = [
-  ['Open Palm / Gentle Wave', 'HELLO'],
-  ['Open-Close Flap / Fast Wave', 'GOODBYE'],
-  ['Chin Sweep / 4 Flat Together', 'THANK-YOU'],
+  ['Open Palm Upright / Wave', 'HELLO'],
+  ['Open-Close Flap x2 / 3+ Wave', 'GOODBYE'],
+  ['Chin -> Down / Forward Bow', 'THANK-YOU'],
   ['Fist at Chest / Rub Chest', 'SORRY'],
   ['Fist Up High (Still)', 'YES'],
   ['Point at Chest / Pinky', 'I'],
@@ -98,7 +98,7 @@ export function SignCameraPanel({
   const hasCustomSignsRef = useRef(false);
   const mockRef = useRef<MockRecognizer>(new MockRecognizer());
   const smootherRef = useRef<RecognizerSmoother>(
-    new RecognizerSmoother({ holdMs: 320, cooldownMs: 1050, requireChangeToRepeat: true })
+    new RecognizerSmoother({ holdMs: 480, cooldownMs: 1200, requireChangeToRepeat: true })
   );
   const switchedCpuRef = useRef(false);
   const fpsMonitorRef = useRef<FpsMonitor>(new FpsMonitor());
@@ -121,6 +121,7 @@ export function SignCameraPanel({
   const [fastSingleHand, setFastSingleHand] = useState(false);
   const [trackingPaused, setTrackingPaused] = useState(false);
   const [lastAddedToast, setLastAddedToast] = useState<string | null>(null);
+  const [videoAspect, setVideoAspect] = useState<string>('4 / 3');
   const [showGuide, setShowGuide] = useState(false);
   const [holdProgress, setHoldProgress] = useState(0);
 
@@ -130,8 +131,13 @@ export function SignCameraPanel({
   );
 
   const commitWord = useCallback(
-    (gloss: string) => {
-      setSentenceTokens((prev) => [...prev, gloss]);
+    (gloss: string, fromAuto = false) => {
+      setSentenceTokens((prev) => {
+        if (fromAuto && prev[prev.length - 1] === gloss) {
+          return prev;
+        }
+        return [...prev, gloss];
+      });
       setRepeatHint(false);
       setLastAddedToast(gloss);
       triggerHaptic('confirm', hapticsEnabled);
@@ -366,7 +372,7 @@ export function SignCameraPanel({
             const { smoothedTop3, committed, holdProgress: hp } = smootherRef.current.update(guesses, now);
 
             if (autoAccept && committed?.action === 'auto_accept') {
-              commitWord(committed.gloss);
+              commitWord(committed.gloss, true);
             }
 
             if (now - lastUiSyncMs >= 95 || committed?.action === 'auto_accept') {
@@ -548,8 +554,8 @@ export function SignCameraPanel({
           </div>
         )}
 
-        {/* Video + Full 21-point Hand Skeleton Overlay */}
-        <div className="relative rounded-2xl overflow-hidden bg-slate-950 aspect-[4/3] max-h-[240px] w-full flex items-center justify-center">
+        {/* Video + Exact Aspect-Matched 21-point Hand Skeleton Overlay */}
+        <div className="relative rounded-2xl overflow-hidden bg-slate-950 h-[240px] w-full flex items-center justify-center">
           {permissionError ? (
             <div className="p-4 text-center space-y-2.5 text-white">
               <CameraOff className="w-8 h-8 mx-auto text-rose-400" />
@@ -573,12 +579,17 @@ export function SignCameraPanel({
               </div>
             </div>
           ) : (
-            <>
+            <div className="relative h-full max-w-full" style={{ aspectRatio: videoAspect }}>
               <video
                 ref={videoRef}
                 playsInline
                 muted
-                className="w-full h-full object-cover -scale-x-100"
+                onLoadedMetadata={(e) => {
+                  const vw = e.currentTarget.videoWidth || 4;
+                  const vh = e.currentTarget.videoHeight || 3;
+                  setVideoAspect(`${vw} / ${vh}`);
+                }}
+                className="w-full h-full object-fill -scale-x-100"
               />
               <canvas
                 ref={overlayRef}
@@ -586,7 +597,7 @@ export function SignCameraPanel({
                 height={240}
                 className="absolute inset-0 w-full h-full pointer-events-none"
               />
-            </>
+            </div>
           )}
 
           <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full text-[10px] font-medium bg-slate-950/75 text-slate-200">
@@ -694,7 +705,7 @@ export function SignCameraPanel({
           )}
 
           <div className="flex items-center justify-between text-xs text-slate-400">
-            <span>Hold ~0.3s (≥85% auto-adds, or tap chip)</span>
+            <span>Hold ~0.5s (≥85% auto-adds, or tap chip)</span>
             {repeatHint && (
               <span className="font-bold text-rose-400">
                 {dict.pleaseRepeat}

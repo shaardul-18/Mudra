@@ -468,24 +468,19 @@ export class HybridSignRecognizer {
 
       const hand = latest.hands[0]!;
       const palmHorizontalDistY = Math.abs((hand[9]?.[1] ?? 0) - st1.wristY) / st1.palmSize;
-      // Only genuine steep chin-forward tilt (>50 deg) — never tiny natural camera angle noise
-      const steepForwardTilt = palmHorizontalDistY < 0.62;
-      const chinDownSweep = motion.minWristY < 0.65 && motion.dyDown > 0.06;
+      // Only genuine steep chin-forward bow (>55 deg) or real downward sweep from chin/mouth — never upright side HELLO
+      const steepForwardTilt = palmHorizontalDistY < 0.56;
+      const chinDownSweep = motion.minWristY < 0.65 && motion.dyDown > 0.08;
 
-      const isGoodbyeFlap = motion.fingerFlaps >= 1;
+      const isGoodbyeFlap = motion.fingerFlaps >= 3;
       const isGoodbyeWave =
-        allFourUp &&
-        (isGoodbyeFlap ||
-          motion.oscillationsX >= 2 ||
-          (motion.oscillationsX >= 1 && motion.horizontalSpan > 0.58 && motion.minWristY < 0.45));
+        isGoodbyeFlap ||
+        (allFourUp && motion.oscillationsX >= 3);
 
       const isThankYouGesture =
-        !isGoodbyeFlap &&
+        !isGoodbyeWave &&
         flatSaluteBase &&
-        (steepForwardTilt ||
-          chinDownSweep ||
-          (!st1.thumb && st1.spreadIndexMiddle < 0.37) ||
-          (st1.spreadIndexMiddle < 0.32 && st1.wristY < 0.74));
+        (steepForwardTilt || chinDownSweep);
 
       const isHelloWave =
         (allFourUp || (gName === 'Open_Palm' && gScore >= 0.6)) &&

@@ -34,11 +34,12 @@ export function estimateFrameBrightness(
 export function isHandNearEdge(hands: number[][][]): boolean {
   if (hands.length === 0) return true;
   const primary = hands[0];
-  if (!primary || primary.length === 0) return true;
-  const wrist = primary[0] ?? [0.5, 0.5];
-  const x = wrist[0] ?? 0.5;
-  const y = wrist[1] ?? 0.5;
-  return x < 0.07 || x > 0.93 || y < 0.07 || y > 0.93;
+  if (!primary || primary.length < 10) return true;
+  // Check middle knuckle (palm center) rather than wrist so raised hands near bottom edge track cleanly
+  const palmCenter = primary[9] ?? primary[0] ?? [0.5, 0.5];
+  const x = palmCenter[0] ?? 0.5;
+  const y = palmCenter[1] ?? 0.5;
+  return x < 0.06 || x > 0.94 || y < 0.06 || y > 0.94;
 }
 
 export class FpsMonitor {
