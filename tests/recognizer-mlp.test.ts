@@ -179,5 +179,36 @@ describe('Biomechanical features & Trained ISL MLP', () => {
     );
     expect(stationaryHello[0]?.gloss).toBe('HELLO');
     expect(stationaryHello[0]?.confidence ?? 1).toBeLessThan(0.85);
+
+    // Flat 3 fingers together (pinky foreshortened during chin salute) -> 'THANK-YOU', NOT 'WATER'
+    const flat3Together = makeRealLikeHand([0.1, 1, 1, 1, 0.2], 0.35);
+    const tyNoPinky = hybrid.predict(
+      [{ t: 0, hands: [flat3Together] }],
+      { categoryName: 'Open_Palm', score: 0.88 },
+      'words'
+    );
+    expect(tyNoPinky[0]?.gloss).toBe('THANK-YOU');
+
+    // Splayed 3 fingers -> 'WATER'
+    const splayedWater = makeRealLikeHand([0.1, 1, 1, 1, 0.05], 1.3);
+    const waterGuess = hybrid.predict([{ t: 0, hands: [splayedWater] }], null, 'words');
+    expect(waterGuess[0]?.gloss).toBe('WATER');
+
+    // Pointing inward (+Z toward chest) -> 'I', NOT 'YOU' or 'WHERE'
+    const chestPointHand = idxHand.map(([x, y, z], idx) => {
+      if (idx === 6) return [x!, idxHand[5]![1]! + 0.01, (z ?? 0) + 0.03];
+      if (idx === 7) return [x!, idxHand[5]![1]! + 0.02, (z ?? 0) + 0.06];
+      if (idx === 8) return [x!, idxHand[5]![1]! + 0.03, (z ?? 0) + 0.09];
+      return [x!, y!, z ?? 0];
+    });
+    const chestI = hybrid.predict([{ t: 0, hands: [chestPointHand] }], null, 'words');
+    expect(chestI[0]?.gloss).toBe('I');
+
+    // Cupped C-hand -> 'NEED' in words mode, 'C' in spell mode
+    const cHand = makeRealLikeHand([0.6, 0.45, 0.45, 0.45, 0.45], 0.7);
+    const needGuess = hybrid.predict([{ t: 0, hands: [cHand] }], null, 'words');
+    expect(needGuess[0]?.gloss).toBe('NEED');
+    const cSpell = hybrid.predict([{ t: 0, hands: [cHand] }], null, 'spell');
+    expect(cSpell[0]?.gloss).toBe('C');
   });
 });

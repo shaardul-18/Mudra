@@ -16,6 +16,7 @@ type GestureRecognizerLike = {
     landmarks?: Array<Array<{ x: number; y: number; z: number }>>;
     gestures?: Array<Array<{ categoryName: string; score: number }>>;
   };
+  setOptions?(options: Record<string, unknown>): Promise<void> | void;
   close(): void;
 };
 
@@ -23,16 +24,28 @@ type HandLandmarkerLike = {
   detectForVideo(video: HTMLVideoElement, timestampMs: number): {
     landmarks?: Array<Array<{ x: number; y: number; z: number }>>;
   };
+  setOptions?(options: Record<string, unknown>): Promise<void> | void;
   close(): void;
 };
 
-// Module-level cache so closing & reopening Sign Camera reuses WASM + models instantly (0ms reload)
+// Module-level cache + monotonic timestamp tracker so reopening Sign Camera reuses WASM & models in 0ms
 let cachedBundle: {
   gestureRecognizer: GestureRecognizerLike | null;
   handLandmarker: HandLandmarkerLike | null;
   delegate: 'GPU' | 'CPU';
 } | null = null;
 let initInFlight: Promise<{ ok: boolean; delegate: 'GPU' | 'CPU'; error?: string }> | null = null;
+let lastModuleTimestampMs = 0;
+let activeMaxHands = 2;
+
+/**
+ * Warms MediaPipe WASM + gesture model in the background so opening Sign Camera is instant.
+ */
+export async function warmMediaPipePipeline(): Promise<void> {
+  if (typeof window === 'undefined' || cachedBundle) return;
+  const pipeline = new LazyMediaPipePipeline();
+  await pipeline.init();
+}
 
 /**
  * Lazy-loaded MediaPipe Tasks Vision pipeline using local matching WASM (/mediapipe/wasm)
@@ -45,7 +58,6 @@ export class LazyMediaPipePipeline {
 
   public activeDelegate: 'GPU' | 'CPU' = 'GPU';
   private initialized = false;
-  private lastTimestampMs = 0;
 
   async init(): Promise<{ ok: boolean; delegate: 'GPU' | 'CPU'; error?: string }> {
     if (cachedBundle && (cachedBundle.gestureRecognizer || cachedBundle.handLandmarker)) {
@@ -85,7 +97,7 @@ export class LazyMediaPipePipeline {
                 delegate,
               },
               runningMode: 'VIDEO',
-              numHands: 2,
+              numHands: activeMaxHands,
               minHandDetectionConfidence: 0.45,
               minHandPresenceConfidence: 0.45,
               minTrackingConfidence: 0.45,
@@ -98,7 +110,7 @@ export class LazyMediaPipePipeline {
                 delegate,
               },
               runningMode: 'VIDEO',
-              numHands: 2,
+              numHands: activeMaxHands,
               minHandDetectionConfidence: 0.45,
               minHandPresenceConfidence: 0.45,
               minTrackingConfidence: 0.45,
@@ -142,6 +154,23 @@ export class LazyMediaPipePipeline {
     return initInFlight;
   }
 
+  /**
+   * Dynamically switches max tracked hands (1 for max FPS on slower CPUs, 2 for two-hand signs).
+   */
+  async setMaxHands(numHands: 1 | 2): Promise<void> {
+    if (activeMaxHands === numHands) return;
+    activeMaxHands = numHands;
+    try {
+      if (this.gestureRecognizer?.setOptions) {
+        await this.gestureRecognizer.setOptions({ numHands });
+      } else if (this.handLandmarker?.setOptions) {
+        await this.handLandmarker.setOptions({ numHands });
+      }
+    } catch {
+      // Ignore dynamic option errors cleanly
+    }
+  }
+
   detectFrame(
     video: HTMLVideoElement,
     rawTimestampMs: number
@@ -150,9 +179,9 @@ export class LazyMediaPipePipeline {
       return null;
     }
 
-    // MediaPipe strictly requires monotonically increasing integer millisecond timestamps
-    const intTs = Math.max(this.lastTimestampMs + 1, Math.round(rawTimestampMs));
-    this.lastTimestampMs = intTs;
+    // MediaPipe strictly requires monotonically increasing integer millisecond timestamps across calls
+    const intTs = Math.max(lastModuleTimestampMs + 1, Math.round(rawTimestampMs));
+    lastModuleTimestampMs = intTs;
 
     try {
       if (this.gestureRecognizer) {
@@ -187,7 +216,6 @@ export class LazyMediaPipePipeline {
   }
 
   dispose(): void {
-    // Keep singleton MediaPipe instance warm in memory so reopening Sign Camera is instant
-    this.lastTimestampMs = 0;
+    // Keep singleton MediaPipe instance & monotonic timestamp intact across modal closes
   }
 }

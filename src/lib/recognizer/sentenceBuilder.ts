@@ -21,13 +21,14 @@ const GLOSS_TO_WORD: Record<string, string> = {
   'SORRY': 'sorry',
   'YES': 'yes',
   'NO': 'no',
+  'STOP': 'stop',
   'WAIT': 'please wait',
   'WHERE': 'where',
   'WHAT': 'what',
   'OK': 'okay',
   'GOOD': 'good',
   'BAD': 'bad',
-  'LOVE': 'thank you',
+  'LOVE': 'love you',
   'CALL': 'call',
   'NAME': 'name',
 };
@@ -56,7 +57,7 @@ const SINGLE_GLOSS_TRANSLATIONS: Record<string, Partial<Record<LanguageCode, str
     'gu-IN': 'કૃપા કરીને મારી મદદ કરો',
     'kn-IN': 'ದಯವಿಟ್ಟು ನನಗೆ ಸಹಾಯ ಮಾಡಿ',
     'ml-IN': 'ദയവായി എന്നെ സഹായിക്കൂ',
-    'pa-IN': 'ਕਿਰਪਾ ਕਰਕੇ ਮੇਰੀ ਮਦਦ ਕਰੋ',
+    'pa-IN': 'ਕਿਰਪਾ ਕਰਕੇ ਮੇਰੀ ਮદਦ ਕਰੋ',
     'or-IN': 'ଦୟାକରି ମୋତେ ସାହାଯ୍ୟ କରନ୍ତୁ',
   },
   WATER: {
@@ -84,6 +85,24 @@ const SINGLE_GLOSS_TRANSLATIONS: Record<string, Partial<Record<LanguageCode, str
     'ml-IN': 'എനിക്ക് ഡോക്ടറെ വേണം',
     'pa-IN': 'ਮੈਨੂੰ ਡਾਕਟਰ ਦੀ ਲੋੜ ਹੈ',
     'or-IN': 'ମୋତେ ଡାକ୍ତର ଦରକାର',
+  },
+  FOOD: {
+    'en-IN': 'I need food',
+    'hi-IN': 'मुझे खाना चाहिए',
+    'mr-IN': 'मला जेवण हवे आहे',
+    'ta-IN': 'எனக்கு உணவு வேண்டும்',
+    'te-IN': 'నాకు ఆహారం కావాలి',
+    'bn-IN': 'আমার খাবার দরকার',
+    'gu-IN': 'મારે ખોરાક જોઈએ છે',
+    'kn-IN': 'ನನಗೆ ಆಹಾರ ಬೇಕು',
+    'ml-IN': 'എനിക്ക് ഭക്ഷണം വേണം',
+    'pa-IN': 'ਮੈਨੂੰ ਖਾਣਾ ਚਾਹੀਦਾ ਹੈ',
+    'or-IN': 'ମୋତେ ଖାଦ୍ୟ ଦରକାର',
+  },
+  NEED: {
+    'en-IN': 'I need help',
+    'hi-IN': 'मुझे मदद की ज़रूरत है',
+    'mr-IN': 'मला मदतीची गरज आहे',
   },
   YES: {
     'en-IN': 'Yes',
@@ -124,6 +143,16 @@ const SINGLE_GLOSS_TRANSLATIONS: Record<string, Partial<Record<LanguageCode, str
     'pa-IN': 'ਧੰਨਵਾਦ',
     'or-IN': 'ଧନ୍ୟବାଦ',
   },
+  SORRY: {
+    'en-IN': 'I am sorry',
+    'hi-IN': 'मुझे माफ़ करें',
+    'mr-IN': 'मला माफ करा',
+  },
+  PLEASE: {
+    'en-IN': 'Please',
+    'hi-IN': 'कृपया',
+    'mr-IN': 'कृपया',
+  },
 };
 
 const PHRASE_TRANSLATIONS: Array<{ match: string; byLang: Partial<Record<LanguageCode, string>> }> = [
@@ -136,10 +165,114 @@ const PHRASE_TRANSLATIONS: Array<{ match: string; byLang: Partial<Record<Languag
     byLang: SINGLE_GLOSS_TRANSLATIONS.WATER!,
   },
   {
+    match: 'I NEED FOOD',
+    byLang: SINGLE_GLOSS_TRANSLATIONS.FOOD!,
+  },
+  {
+    match: 'I NEED HELP',
+    byLang: {
+      'en-IN': 'I need help',
+      'hi-IN': 'मुझे मदद की ज़रूरत है',
+      'mr-IN': 'मला मदतीची गरज आहे',
+      'ta-IN': 'எனக்கு உதவி தேவை',
+    },
+  },
+  {
+    match: 'HELLO I NEED HELP',
+    byLang: {
+      'en-IN': 'Hello, I need help',
+      'hi-IN': 'नमस्ते, मुझे मदद की ज़रूरत है',
+    },
+  },
+  {
+    match: 'I NEED MEDICINE',
+    byLang: {
+      'en-IN': 'I need medicine',
+      'hi-IN': 'मुझे दवाई चाहिए',
+    },
+  },
+  {
     match: 'I PAIN',
     byLang: {
       'hi-IN': 'मुझे दर्द हो रहा है',
       'en-IN': 'I have pain',
+    },
+  },
+  {
+    match: 'I PAIN HELP',
+    byLang: {
+      'en-IN': 'I am in pain, please help me',
+      'hi-IN': 'मुझे दर्द हो रहा है, कृपया मेरी मदद करें',
+    },
+  },
+  {
+    match: 'PAIN HELP',
+    byLang: {
+      'en-IN': 'I am in pain, please help',
+      'hi-IN': 'मुझे दर्द है, कृपया मदद करें',
+    },
+  },
+  {
+    match: 'WHERE DOCTOR',
+    byLang: {
+      'en-IN': 'Where is the doctor?',
+      'hi-IN': 'डॉक्टर कहाँ हैं?',
+    },
+  },
+  {
+    match: 'DOCTOR WHERE',
+    byLang: {
+      'en-IN': 'Where is the doctor?',
+      'hi-IN': 'डॉक्टर कहाँ हैं?',
+    },
+  },
+  {
+    match: 'WHERE WATER',
+    byLang: {
+      'en-IN': 'Where can I get water?',
+      'hi-IN': 'पानी कहाँ मिलेगा?',
+    },
+  },
+  {
+    match: 'WATER WHERE',
+    byLang: {
+      'en-IN': 'Where can I get water?',
+      'hi-IN': 'पानी कहाँ मिलेगा?',
+    },
+  },
+  {
+    match: 'WHERE HOSPITAL',
+    byLang: {
+      'en-IN': 'Where is the hospital?',
+      'hi-IN': 'अस्पताल कहाँ है?',
+    },
+  },
+  {
+    match: 'THANK-YOU HELP',
+    byLang: {
+      'en-IN': 'Thank you for your help',
+      'hi-IN': 'आपकी मदद के लिए धन्यवाद',
+    },
+  },
+  {
+    match: 'HELP THANK-YOU',
+    byLang: {
+      'en-IN': 'Thank you for your help',
+      'hi-IN': 'आपकी मदद के लिए धन्यवाद',
+    },
+  },
+  {
+    match: 'CALL DOCTOR',
+    byLang: {
+      'en-IN': 'Please call a doctor',
+      'hi-IN': 'कृपया डॉक्टर को बुलाएं',
+    },
+  },
+  {
+    match: 'CALL HELP',
+    byLang: {
+      'en-IN': 'Please call for help',
+      'hi-IN': 'कृपया मदद के लिए कॉल करें',
     },
   },
 ];
@@ -180,6 +313,13 @@ export function buildSentenceFromGlosses(tokens: string[], targetLang: LanguageC
     if (singleMap && singleMap[targetLang]) {
       return singleMap[targetLang]!;
     }
+  }
+
+  // Handle ISL WH-question order smoothly (e.g., ["HOSPITAL", "WHERE"] -> "Where is the hospital?")
+  if (merged.length === 2 && (merged[1] === 'WHERE' || merged[0] === 'WHERE')) {
+    const subjectTok = merged[0] === 'WHERE' ? merged[1]! : merged[0]!;
+    const subjectWord = GLOSS_TO_WORD[subjectTok] ?? subjectTok.toLowerCase();
+    return `Where is ${subjectWord}?`;
   }
 
   const words = merged.map((tok) => GLOSS_TO_WORD[tok] ?? tok.toLowerCase());

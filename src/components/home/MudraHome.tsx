@@ -156,7 +156,10 @@ export function MudraHome() {
           onStatus: (msg) => setMicWarmNote(msg === 'Voice ready' ? null : msg),
         });
       }
-    }, 3000);
+      if (!accessibility.lowBandwidth && setupCompleted) {
+        void import('@/lib/vision/mediapipe').then((m) => m.warmMediaPipePipeline());
+      }
+    }, 2500);
 
     const checkVoices = () => setVoiceMissingWarning(!hasVoiceForLanguage(ttsLang));
     checkVoices();
@@ -168,7 +171,7 @@ export function MudraHome() {
       };
     }
     return () => clearTimeout(idleTimer);
-  }, [accessibility.lowBandwidth, voiceMode, ttsLang, setActiveProvider, setVoiceMissingWarning]);
+  }, [accessibility.lowBandwidth, setupCompleted, voiceMode, ttsLang, setActiveProvider, setVoiceMissingWarning]);
 
   useEffect(() => {
     if (messages.length > 0 || conversationState !== 'idle') {

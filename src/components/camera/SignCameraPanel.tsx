@@ -6,6 +6,8 @@ import {
   CameraOff,
   Check,
   Delete,
+  Pause,
+  Play,
   RefreshCw,
   Sparkles,
   Sun,
@@ -30,21 +32,25 @@ import { getDictionary } from '@/lib/i18n';
 import { triggerHaptic } from '@/lib/utils/haptics';
 
 const DEMO_SIGN_WORDS = ['HELLO', 'HELP', 'DOCTOR', 'PAIN', 'WATER', 'YES', 'NO', 'THANK-YOU'];
-const QUICK_WORD_CHIPS = ['I', 'NEED', 'HELP', 'THANK-YOU', 'PAIN', 'DOCTOR', 'WATER', 'YES', 'NO'];
+const QUICK_WORD_CHIPS = ['I', 'NEED', 'HELP', 'THANK-YOU', 'PAIN', 'DOCTOR', 'WATER', 'FOOD', 'YES', 'NO'];
 
 const WORD_POSE_HINTS = [
   ['Open Palm Wave', 'HELLO'],
-  ['Chin -> Down / 4 Up', 'THANK-YOU'],
+  ['Chin -> Forward / 4 Flat', 'THANK-YOU'],
   ['Point at Chest / Pinky', 'I'],
-  ['Closed Fist', 'YES'],
+  ['Cupped C-Hand', 'NEED'],
+  ['Pinch Tips Together', 'FOOD'],
   ['Thumb Up', 'HELP / GOOD'],
   ['Thumb Down', 'BAD'],
+  ['Closed Fist (Still)', 'YES'],
+  ['Fist Moving at Chest', 'SORRY'],
   ['Pinch (Thumb+Index)', 'NO'],
   ['OK Pinch (3 up)', 'OK'],
   ['Thumb + Pinky', 'CALL'],
-  ['2 Fingers Up', 'DOCTOR'],
-  ['3 Fingers Up', 'WATER'],
-  ['Index Wave', 'WHERE'],
+  ['2 Fingers (Together)', 'DOCTOR'],
+  ['2 Fingers (V) / Low Wave', 'PLEASE'],
+  ['3 Fingers Splayed', 'WATER'],
+  ['Index Wave Side-to-Side', 'WHERE'],
   ['2 Index Hands', 'PAIN'],
   ['2 Open Palms', 'WHAT'],
 ];
@@ -91,7 +97,7 @@ export function SignCameraPanel({
   const hasCustomSignsRef = useRef(false);
   const mockRef = useRef<MockRecognizer>(new MockRecognizer());
   const smootherRef = useRef<RecognizerSmoother>(
-    new RecognizerSmoother({ holdMs: 420, cooldownMs: 700, requireChangeToRepeat: true })
+    new RecognizerSmoother({ holdMs: 500, cooldownMs: 850, requireChangeToRepeat: true })
   );
   const fpsMonitorRef = useRef<FpsMonitor>(new FpsMonitor());
   const windowRef = useRef<LandmarkFrame[]>([]);
@@ -110,6 +116,9 @@ export function SignCameraPanel({
   const [activeSource, setActiveSource] = useState<'knn' | 'onnx' | 'mock'>('onnx');
   const [signMode, setSignMode] = useState<SignRecognitionMode>('words');
   const [autoAccept, setAutoAccept] = useState(true);
+  const [fastSingleHand, setFastSingleHand] = useState(false);
+  const [trackingPaused, setTrackingPaused] = useState(false);
+  const [lastAddedToast, setLastAddedToast] = useState<string | null>(null);
   const [showGuide, setShowGuide] = useState(false);
   const [holdProgress, setHoldProgress] = useState(0);
 
@@ -122,10 +131,17 @@ export function SignCameraPanel({
     (gloss: string) => {
       setSentenceTokens((prev) => [...prev, gloss]);
       setRepeatHint(false);
+      setLastAddedToast(gloss);
       triggerHaptic('confirm', hapticsEnabled);
     },
     [hapticsEnabled]
   );
+
+  useEffect(() => {
+    if (!lastAddedToast) return;
+    const t = window.setTimeout(() => setLastAddedToast(null), 1100);
+    return () => window.clearTimeout(t);
+  }, [lastAddedToast]);
 
   const stopCamera = useCallback(() => {
     streamRef.current?.getTracks().forEach((t) => t.stop());
@@ -174,6 +190,7 @@ export function SignCameraPanel({
   const startCamera = useCallback(async () => {
     setPermissionError(null);
     setModelWarning(null);
+    setTrackingPaused(false);
     smootherRef.current.reset();
     windowRef.current = [];
 
@@ -181,9 +198,9 @@ export function SignCameraPanel({
       const stream = await navigator.mediaDevices.getUserMedia({
         video: {
           facingMode: 'user',
-          width: { ideal: 480 },
-          height: { ideal: 360 },
-          frameRate: { ideal: 24, max: 30 },
+          width: { ideal: 320 },
+          height: { ideal: 240 },
+          frameRate: { ideal: 30, max: 30 },
         },
         audio: false,
       });
@@ -207,8 +224,9 @@ export function SignCameraPanel({
       setDelegateInfo('Unavailable');
       return;
     }
+    await pipeline.setMaxHands(fastSingleHand ? 1 : 2);
     setDelegateInfo(`Trained ISL (${res.delegate})`);
-  }, []);
+  }, [fastSingleHand]);
 
   useEffect(() => {
     if (!open) {
@@ -221,12 +239,20 @@ export function SignCameraPanel({
     };
   }, [open, startCamera, stopCamera]);
 
-  // Synchronous RAF loop (never overlaps async ticks)
   useEffect(() => {
-    if (!open) return;
+    if (!open || !pipelineRef.current) return;
+    void pipelineRef.current.setMaxHands(fastSingleHand ? 1 : 2);
+  }, [open, fastSingleHand]);
+
+  // Camera-synchronized RAF loop (deduplicates identical video frames & adapts pace)
+  useEffect(() => {
+    if (!open || trackingPaused) return;
     let rafId = 0;
     let lastInferMs = 0;
+    let lastDetectCostMs = 0;
     let lastUiSyncMs = 0;
+    let lastVideoTime = -1;
+    let missCount = 0;
     let frameCounter = 0;
 
     if (!lumaCanvasRef.current && typeof document !== 'undefined') {
@@ -276,17 +302,34 @@ export function SignCameraPanel({
 
       const video = videoRef.current;
       const pipeline = pipelineRef.current;
-      if (video && pipeline && now - lastInferMs >= 33) {
+      const minGapMs = Math.max(28, Math.min(70, lastDetectCostMs * 0.35));
+
+      if (
+        video &&
+        pipeline &&
+        video.readyState >= 2 &&
+        video.currentTime !== lastVideoTime &&
+        now - lastInferMs >= minGapMs
+      ) {
+        lastVideoTime = video.currentTime;
         lastInferMs = now;
         const stats = fpsMonitorRef.current.recordFrame(now);
 
+        // Auto-enable 1-hand fast mode if device CPU drops below 12 FPS
+        if (stats.downscaled && !fastSingleHand) {
+          void pipeline.setMaxHands(1);
+        }
+
         frameCounter += 1;
-        if (frameCounter % 20 === 0 && lumaCanvasRef.current && video.readyState >= 2) {
+        if (frameCounter % 20 === 0 && lumaCanvasRef.current) {
           const luma = estimateFrameBrightness(video, lumaCanvasRef.current);
           setLowLight(luma < 42);
         }
 
+        const t0 = performance.now();
         const bundle = pipeline.detectFrame(video, now);
+        lastDetectCostMs = performance.now() - t0;
+
         if (bundle) {
           drawOverlay(bundle.frame);
           onLandmarkFrame?.(bundle.frame);
@@ -294,8 +337,9 @@ export function SignCameraPanel({
           const hasHands = bundle.frame.hands.length > 0;
 
           if (hasHands) {
+            missCount = 0;
             windowRef.current.push(bundle.frame);
-            if (windowRef.current.length > 10) windowRef.current.shift();
+            if (windowRef.current.length > 8) windowRef.current.shift();
 
             let guesses: Guess[] = [];
             if (hybridRef.current) {
@@ -317,7 +361,6 @@ export function SignCameraPanel({
               commitWord(committed.gloss);
             }
 
-            // Throttle React UI updates (~10Hz) so React reconciliation never slows down MediaPipe FPS
             if (now - lastUiSyncMs >= 95 || committed?.action === 'auto_accept') {
               lastUiSyncMs = now;
               setFps(stats.fps);
@@ -331,15 +374,22 @@ export function SignCameraPanel({
               if (committed?.action === 'repeat') setRepeatHint(true);
             }
           } else {
-            smootherRef.current.reset();
+            missCount += 1;
+            // Tolerate brief 1-5 frame tracking blinks so hold progress & repeat lock stay intact
+            if (missCount === 6) {
+              smootherRef.current.reset();
+              windowRef.current = [];
+            }
             if (now - lastUiSyncMs >= 120) {
               lastUiSyncMs = now;
               setFps(stats.fps);
               setHandDetected(false);
               setHandMissing(true);
-              setFingerDebug(null);
-              setTop3([]);
-              setHoldProgress(0);
+              if (missCount >= 6) {
+                setFingerDebug(null);
+                setTop3([]);
+                setHoldProgress(0);
+              }
             }
           }
         }
@@ -350,7 +400,7 @@ export function SignCameraPanel({
 
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [open, demoMode, signMode, autoAccept, commitWord, onLandmarkFrame]);
+  }, [open, trackingPaused, demoMode, signMode, autoAccept, fastSingleHand, commitWord, onLandmarkFrame]);
 
   if (!open) return null;
 
@@ -388,8 +438,8 @@ export function SignCameraPanel({
           </button>
         </div>
 
-        {/* Mode & Stability Controls: ISL Words vs A-Z Spell vs Demo + Auto-add + Pose Guide */}
-        <div className="flex items-center justify-between gap-2 flex-wrap">
+        {/* Mode & Stability Controls */}
+        <div className="flex items-center justify-between gap-1.5 flex-wrap">
           <div className="inline-flex rounded-xl bg-[#090A0D] border border-[#262B38] p-0.5 text-[11px] font-bold">
             <button
               type="button"
@@ -437,24 +487,44 @@ export function SignCameraPanel({
             </button>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={() => setAutoAccept((a) => !a)}
-              className={`min-h-[34px] px-2.5 rounded-xl border text-[11px] font-semibold ${
+              className={`min-h-[34px] px-2 rounded-xl border text-[11px] font-semibold ${
                 autoAccept
                   ? 'bg-emerald-400/15 border-emerald-400/40 text-emerald-300'
                   : 'bg-[#181B23] border-[#262B38] text-slate-400'
               }`}
             >
-              Auto-add {autoAccept ? 'ON' : 'OFF'}
+              Auto {autoAccept ? 'ON' : 'OFF'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setFastSingleHand((f) => !f)}
+              title="Use 1 hand tracking for higher FPS on slower laptops"
+              className={`min-h-[34px] px-2 rounded-xl border text-[11px] font-semibold ${
+                fastSingleHand
+                  ? 'bg-sky-400/15 border-sky-400/40 text-sky-300'
+                  : 'bg-[#181B23] border-[#262B38] text-slate-300'
+              }`}
+            >
+              {fastSingleHand ? '1H Fast' : '2H'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setTrackingPaused((p) => !p)}
+              aria-label={trackingPaused ? 'Resume tracking' : 'Pause tracking'}
+              className="min-h-[34px] px-2 rounded-xl bg-[#181B23] border border-[#262B38] text-[11px] font-semibold text-slate-200 flex items-center gap-1"
+            >
+              {trackingPaused ? <Play className="w-3 h-3" /> : <Pause className="w-3 h-3" />}
             </button>
             <button
               type="button"
               onClick={() => setShowGuide((g) => !g)}
-              className="min-h-[34px] px-2.5 rounded-xl bg-[#181B23] border border-[#262B38] text-[11px] font-semibold text-sky-300"
+              className="min-h-[34px] px-2 rounded-xl bg-[#181B23] border border-[#262B38] text-[11px] font-semibold text-sky-300"
             >
-              {showGuide ? 'Hide Signs' : '? Signs'}
+              {showGuide ? 'Hide' : '? Signs'}
             </button>
           </div>
         </div>
@@ -471,7 +541,7 @@ export function SignCameraPanel({
         )}
 
         {/* Video + Full 21-point Hand Skeleton Overlay */}
-        <div className="relative rounded-2xl overflow-hidden bg-slate-950 aspect-[4/3] max-h-[250px] w-full flex items-center justify-center">
+        <div className="relative rounded-2xl overflow-hidden bg-slate-950 aspect-[4/3] max-h-[240px] w-full flex items-center justify-center">
           {permissionError ? (
             <div className="p-4 text-center space-y-2.5 text-white">
               <CameraOff className="w-8 h-8 mx-auto text-rose-400" />
@@ -515,15 +585,26 @@ export function SignCameraPanel({
             On-device video only
           </span>
 
+          {lastAddedToast && (
+            <span className="absolute top-2 right-2 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-400 text-[#042F2E] shadow">
+              + {lastAddedToast}
+            </span>
+          )}
+
           <div className="absolute bottom-2 left-2 right-2 flex flex-wrap gap-1.5 justify-center">
             {lowLight && (
               <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-500 text-slate-950 flex items-center gap-1">
                 <Sun className="w-3.5 h-3.5" /> Low light — move near light
               </span>
             )}
-            {handMissing && !demoMode && !permissionError && (
+            {handMissing && !demoMode && !permissionError && !trackingPaused && (
               <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-900/85 text-amber-300">
                 Show your hand clearly in frame
+              </span>
+            )}
+            {trackingPaused && (
+              <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-900/90 text-sky-300">
+                Tracking paused — tap Play to resume
               </span>
             )}
           </div>
@@ -605,7 +686,7 @@ export function SignCameraPanel({
           )}
 
           <div className="flex items-center justify-between text-xs text-slate-400">
-            <span>Hold steady ~0.4s (≥85% auto-adds, or tap chip)</span>
+            <span>Hold ~0.5s (≥85% auto-adds, or tap chip)</span>
             {repeatHint && (
               <span className="font-bold text-rose-400">
                 {dict.pleaseRepeat}
@@ -613,7 +694,7 @@ export function SignCameraPanel({
             )}
           </div>
           {autoAccept && top3[0] && top3[0].confidence >= 0.85 && holdProgress > 0 && (
-            <div className="w-full h-1 rounded-full bg-[#1B1F29] overflow-hidden">
+            <div className="w-full h-1.5 rounded-full bg-[#1B1F29] overflow-hidden">
               <div
                 className="h-full bg-emerald-400 transition-all duration-75"
                 style={{ width: `${Math.round(holdProgress * 100)}%` }}
@@ -665,15 +746,19 @@ export function SignCameraPanel({
           <div className="flex items-center justify-between gap-2">
             <div className="flex flex-wrap gap-1.5 min-h-[32px] items-center">
               {sentenceTokens.length === 0 ? (
-                <span className="text-xs text-slate-400">Signed words appear here...</span>
+                <span className="text-xs text-slate-400">Signed words appear here (tap any pill to remove)...</span>
               ) : (
                 sentenceTokens.map((t, i) => (
-                  <span
+                  <button
                     key={`${t}-${i}`}
-                    className="px-2.5 py-0.5 rounded-lg bg-sky-400 text-slate-950 text-xs font-bold"
+                    type="button"
+                    onClick={() => setSentenceTokens((prev) => prev.filter((_, idx) => idx !== i))}
+                    title="Tap to remove word"
+                    className="px-2.5 py-0.5 rounded-lg bg-sky-400 hover:bg-sky-300 text-slate-950 text-xs font-bold flex items-center gap-1"
                   >
-                    {t}
-                  </span>
+                    <span>{t}</span>
+                    <span className="text-[10px] opacity-70">×</span>
+                  </button>
                 ))
               )}
             </div>
