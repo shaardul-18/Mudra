@@ -323,15 +323,12 @@ export function SignCameraPanel({
         lastInferMs = now;
         const stats = fpsMonitorRef.current.recordFrame(now);
 
-        // Auto-enable 1-hand fast mode + switch stalled WebGL GPU to CPU SIMD if FPS drops < 12
-        if (stats.downscaled) {
-          if (!fastSingleHand) void pipeline.setMaxHands(1);
-          if (pipeline.activeDelegate === 'GPU' && stats.fps < 9 && frameCounter >= 18 && !switchedCpuRef.current) {
-            switchedCpuRef.current = true;
-            void pipeline.switchDelegate('CPU').then((res) => {
-              if (res.ok) setDelegateInfo(`Trained ISL (${res.delegate})`);
-            });
-          }
+        // Switch stalled WebGL GPU to CPU SIMD if FPS drops < 9 while preserving 2-hand tracking
+        if (stats.downscaled && pipeline.activeDelegate === 'GPU' && stats.fps < 9 && frameCounter >= 18 && !switchedCpuRef.current) {
+          switchedCpuRef.current = true;
+          void pipeline.switchDelegate('CPU').then((res) => {
+            if (res.ok) setDelegateInfo(`Trained ISL (${res.delegate})`);
+          });
         }
 
         frameCounter += 1;

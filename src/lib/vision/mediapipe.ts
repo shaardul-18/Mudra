@@ -67,9 +67,9 @@ async function buildBundleWithDelegate(
       },
       runningMode: 'VIDEO',
       numHands,
-      minHandDetectionConfidence: 0.45,
-      minHandPresenceConfidence: 0.45,
-      minTrackingConfidence: 0.45,
+      minHandDetectionConfidence: 0.4,
+      minHandPresenceConfidence: 0.4,
+      minTrackingConfidence: 0.4,
     })) as unknown as GestureRecognizerLike;
     return { gestureRecognizer: gesture, handLandmarker: null, delegate };
   } catch {
@@ -80,9 +80,9 @@ async function buildBundleWithDelegate(
       },
       runningMode: 'VIDEO',
       numHands,
-      minHandDetectionConfidence: 0.45,
-      minHandPresenceConfidence: 0.45,
-      minTrackingConfidence: 0.45,
+      minHandDetectionConfidence: 0.4,
+      minHandPresenceConfidence: 0.4,
+      minTrackingConfidence: 0.4,
     })) as unknown as HandLandmarkerLike;
     return { gestureRecognizer: null, handLandmarker: hand, delegate };
   }
